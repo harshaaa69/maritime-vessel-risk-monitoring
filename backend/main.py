@@ -1,6 +1,12 @@
 from fastapi import FastAPI
 
-from backend.routes import health
+from backend.database import Base, engine
+from backend.routes import datasets, health, vessels
+
+
+Base.metadata.create_all(
+    bind=engine
+)
 
 
 app = FastAPI(
@@ -17,9 +23,19 @@ app.include_router(
     health.router
 )
 
+app.include_router(
+    vessels.router
+)
+
+app.include_router(
+    datasets.router
+)
+
 
 @app.get("/")
 def root():
     return {
-        "message": "Maritime Vessel Risk Monitoring API is running"
+        "message": (
+            "Maritime Vessel Risk Monitoring API is running"
+        )
     }
