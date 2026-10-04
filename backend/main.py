@@ -4,6 +4,7 @@ from backend.database import Base, engine
 from backend.routes import (
     analytics,
     anomalies,
+    collisions,
     datasets,
     health,
     vessels
@@ -43,6 +44,10 @@ app.include_router(
 
 app.include_router(
     anomalies.router
+)
+
+app.include_router(
+    collisions.router
 )
 
 
