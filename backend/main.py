@@ -1,7 +1,12 @@
 from fastapi import FastAPI
 
 from backend.database import Base, engine
-from backend.routes import datasets, health, vessels
+from backend.routes import (
+    analytics,
+    datasets,
+    health,
+    vessels
+)
 
 
 Base.metadata.create_all(
@@ -29,6 +34,10 @@ app.include_router(
 
 app.include_router(
     datasets.router
+)
+
+app.include_router(
+    analytics.router
 )
 
 
