@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from backend.database import Base, engine
 from backend.routes import (
     analytics,
+    anomalies,
     datasets,
     health,
     vessels
@@ -38,6 +39,10 @@ app.include_router(
 
 app.include_router(
     analytics.router
+)
+
+app.include_router(
+    anomalies.router
 )
 
 
