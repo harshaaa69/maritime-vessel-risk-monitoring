@@ -1,13 +1,16 @@
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import Base, engine
 from backend.routes import (
+    alerts,
     analytics,
     anomalies,
     collisions,
     datasets,
     health,
+    monitoring,
     vessels
 )
 
@@ -61,6 +64,14 @@ app.include_router(
 
 app.include_router(
     collisions.router
+)
+
+app.include_router(
+    monitoring.router
+)
+
+app.include_router(
+    alerts.router
 )
 
 

@@ -1,3 +1,4 @@
+
 import numpy as np
 import pandas as pd
 
@@ -59,6 +60,22 @@ def standardize_column_names(
     return dataframe
 
 
+def parse_ais_timestamps(
+    values: pd.Series
+) -> pd.Series:
+    numeric_values = pd.to_numeric(
+        values,
+        errors="coerce"
+    )
+
+    return pd.to_datetime(
+        numeric_values,
+        unit="ms",
+        errors="coerce",
+        utc=True
+    )
+
+
 def calculate_haversine_distance(
     latitude: pd.Series,
     longitude: pd.Series,
@@ -91,6 +108,12 @@ def calculate_haversine_distance(
         + np.cos(lat1)
         * np.cos(lat2)
         * np.sin(delta_lon / 2) ** 2
+    )
+
+    value = np.clip(
+        value,
+        0.0,
+        1.0
     )
 
     distance = (
@@ -134,16 +157,10 @@ def preprocess_vessel_positions() -> pd.DataFrame:
     if missing_columns:
         raise ValueError(
             "Missing required columns: "
-            + ", ".join(
-                sorted(missing_columns)
-            )
+            + ", ".join(sorted(missing_columns))
         )
 
-    dataframe = (
-        dataframe
-        .drop_duplicates()
-        .copy()
-    )
+    dataframe = dataframe.drop_duplicates().copy()
 
     numeric_columns = [
         "lat",
@@ -159,10 +176,8 @@ def preprocess_vessel_positions() -> pd.DataFrame:
             errors="coerce"
         )
 
-    dataframe["t"] = pd.to_datetime(
-        dataframe["t"],
-        errors="coerce",
-        utc=True
+    dataframe["t"] = parse_ais_timestamps(
+        dataframe["t"]
     )
 
     dataframe = dataframe.dropna(
@@ -175,53 +190,31 @@ def preprocess_vessel_positions() -> pd.DataFrame:
     )
 
     dataframe = dataframe[
-        dataframe["lat"].between(
-            -90,
-            90
-        )
-    ]
-
-    dataframe = dataframe[
-        dataframe["lon"].between(
-            -180,
-            180
-        )
+        dataframe["lat"].between(-90, 90)
+        & dataframe["lon"].between(-180, 180)
     ]
 
     dataframe = dataframe[
         dataframe["heading"].isna()
-        | dataframe["heading"].between(
-            0,
-            360
-        )
+        | dataframe["heading"].between(0, 360)
     ]
 
     dataframe = dataframe[
         dataframe["course"].isna()
-        | dataframe["course"].between(
-            0,
-            360
-        )
+        | dataframe["course"].between(0, 360)
     ]
 
     dataframe = dataframe[
         dataframe["speed"].isna()
-        | (
-            dataframe["speed"] >= 0
-        )
+        | (dataframe["speed"] >= 0)
     ]
 
     dataframe = (
         dataframe
         .sort_values(
-            by=[
-                "vessel_id",
-                "t"
-            ]
+            by=["vessel_id", "t"]
         )
-        .reset_index(
-            drop=True
-        )
+        .reset_index(drop=True)
     )
 
     dataframe["previous_lat"] = (
@@ -251,21 +244,13 @@ def preprocess_vessel_positions() -> pd.DataFrame:
         calculate_haversine_distance(
             latitude=dataframe["lat"],
             longitude=dataframe["lon"],
-            previous_latitude=dataframe[
-                "previous_lat"
-            ],
-            previous_longitude=dataframe[
-                "previous_lon"
-            ]
+            previous_latitude=dataframe["previous_lat"],
+            previous_longitude=dataframe["previous_lon"]
         )
     )
 
-    dataframe[
-        "distance_from_previous_km"
-    ] = (
-        dataframe[
-            "distance_from_previous_km"
-        ]
+    dataframe["distance_from_previous_km"] = (
+        dataframe["distance_from_previous_km"]
         .fillna(0.0)
         .round(6)
     )
@@ -277,12 +262,7 @@ def preprocess_vessel_positions() -> pd.DataFrame:
     )
 
     dataframe["course_change"] = (
-        (
-            raw_course_change
-            + 180
-        )
-        % 360
-        - 180
+        (raw_course_change + 180) % 360 - 180
     ).abs()
 
     dataframe["speed_change"] = (
@@ -330,16 +310,10 @@ def preprocess_proximity_events() -> pd.DataFrame:
     if missing_columns:
         raise ValueError(
             "Missing required columns: "
-            + ", ".join(
-                sorted(missing_columns)
-            )
+            + ", ".join(sorted(missing_columns))
         )
 
-    dataframe = (
-        dataframe
-        .drop_duplicates()
-        .copy()
-    )
+    dataframe = dataframe.drop_duplicates().copy()
 
     dataframe["lat"] = pd.to_numeric(
         dataframe["lat"],
@@ -351,10 +325,8 @@ def preprocess_proximity_events() -> pd.DataFrame:
         errors="coerce"
     )
 
-    dataframe["t"] = pd.to_datetime(
-        dataframe["t"],
-        errors="coerce",
-        utc=True
+    dataframe["t"] = parse_ais_timestamps(
+        dataframe["t"]
     )
 
     dataframe = dataframe.dropna(
@@ -369,27 +341,14 @@ def preprocess_proximity_events() -> pd.DataFrame:
     )
 
     dataframe = dataframe[
-        dataframe["lat"].between(
-            -90,
-            90
-        )
-    ]
-
-    dataframe = dataframe[
-        dataframe["lon"].between(
-            -180,
-            180
-        )
+        dataframe["lat"].between(-90, 90)
+        & dataframe["lon"].between(-180, 180)
     ]
 
     dataframe = (
         dataframe
-        .sort_values(
-            by="t"
-        )
-        .reset_index(
-            drop=True
-        )
+        .sort_values(by="t")
+        .reset_index(drop=True)
     )
 
     output_path = (
@@ -406,32 +365,22 @@ def preprocess_proximity_events() -> pd.DataFrame:
 
 
 def preprocess_all_datasets() -> dict:
-    vessel_positions = (
-        preprocess_vessel_positions()
-    )
+    vessel_positions = preprocess_vessel_positions()
 
-    proximity_events = (
-        preprocess_proximity_events()
-    )
+    proximity_events = preprocess_proximity_events()
 
     return {
         "vessel_positions": {
-            "rows": int(
-                len(vessel_positions)
-            ),
+            "rows": int(len(vessel_positions)),
             "unique_vessels": int(
-                vessel_positions[
-                    "vessel_id"
-                ].nunique()
+                vessel_positions["vessel_id"].nunique()
             ),
             "output_file": (
                 "processed_vessel_positions.csv"
             )
         },
         "proximity_events": {
-            "rows": int(
-                len(proximity_events)
-            ),
+            "rows": int(len(proximity_events)),
             "unique_events": int(
                 proximity_events[
                     "proximity_event_id"
@@ -451,26 +400,11 @@ def get_trajectory_summary() -> dict:
         dataframe
         .groupby("vessel_id")
         .agg(
-            points=(
-                "vessel_id",
-                "size"
-            ),
-            start_time=(
-                "t",
-                "min"
-            ),
-            end_time=(
-                "t",
-                "max"
-            ),
-            average_speed=(
-                "speed",
-                "mean"
-            ),
-            maximum_speed=(
-                "speed",
-                "max"
-            ),
+            points=("vessel_id", "size"),
+            start_time=("t", "min"),
+            end_time=("t", "max"),
+            average_speed=("speed", "mean"),
+            maximum_speed=("speed", "max"),
             total_distance_km=(
                 "distance_from_previous_km",
                 "sum"
@@ -479,48 +413,26 @@ def get_trajectory_summary() -> dict:
         .reset_index()
     )
 
-    trajectory_summary[
-        "average_speed"
-    ] = (
-        trajectory_summary[
-            "average_speed"
-        ]
-        .round(2)
-    )
-
-    trajectory_summary[
-        "maximum_speed"
-    ] = (
-        trajectory_summary[
-            "maximum_speed"
-        ]
-        .round(2)
-    )
-
-    trajectory_summary[
+    for column in [
+        "average_speed",
+        "maximum_speed",
         "total_distance_km"
-    ] = (
-        trajectory_summary[
-            "total_distance_km"
-        ]
-        .round(2)
-    )
+    ]:
+        trajectory_summary[column] = (
+            trajectory_summary[column].round(2)
+        )
 
     trajectories = (
         trajectory_summary
         .assign(
             start_time=lambda data: (
-                data["start_time"]
-                .astype(str)
+                data["start_time"].astype(str)
             ),
             end_time=lambda data: (
-                data["end_time"]
-                .astype(str)
+                data["end_time"].astype(str)
             )
         )
-        .to_dict(
-            orient="records"
-        )
+        .to_dict(orient="records")
     )
 
     return {
