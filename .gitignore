@@ -1,25 +1,47 @@
+
 .venv/
+venv/
+env/
+
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
 .env
+.env.*
+!.env.example
+
 .DS_Store
+Thumbs.db
 
 node_modules/
 .next/
 dist/
+build/
+coverage/
 
 *.db
+*.sqlite
 *.sqlite3
+*.db-journal
 
 data/raw/
 data/processed/
+
 models/*.pkl
 models/*.joblib
 models/*.pt
 models/*.pth
+models/*.onnx
 
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
 *.log
+
+.vscode/
+.idea/
