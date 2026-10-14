@@ -47,27 +47,22 @@ def load_collision_datasets() -> tuple[
             "Run dataset preprocessing first."
         )
 
-    vessel_data = pd.read_csv(
-        VESSEL_DATA_PATH
-    )
+    vessels = pd.read_csv(VESSEL_DATA_PATH)
+    events = pd.read_csv(PROXIMITY_DATA_PATH)
 
-    proximity_data = pd.read_csv(
-        PROXIMITY_DATA_PATH
-    )
-
-    vessel_data["t"] = pd.to_datetime(
-        vessel_data["t"],
+    vessels["t"] = pd.to_datetime(
+        vessels["t"],
         errors="coerce",
         utc=True
     )
 
-    proximity_data["t"] = pd.to_datetime(
-        proximity_data["t"],
+    events["t"] = pd.to_datetime(
+        events["t"],
         errors="coerce",
         utc=True
     )
 
-    return vessel_data, proximity_data
+    return vessels, events
 
 
 def calculate_relative_position(
@@ -115,22 +110,17 @@ def calculate_velocity(
     course_degrees: float
 ) -> tuple[float, float]:
     speed_mps = (
-        speed_knots
-        * KNOT_TO_METERS_PER_SECOND
+        speed_knots * KNOT_TO_METERS_PER_SECOND
     )
 
-    course_radians = radians(
-        course_degrees
-    )
+    course_radians = radians(course_degrees)
 
     velocity_x = (
-        speed_mps
-        * sin(course_radians)
+        speed_mps * sin(course_radians)
     )
 
     velocity_y = (
-        speed_mps
-        * cos(course_radians)
+        speed_mps * cos(course_radians)
     )
 
     return velocity_x, velocity_y
@@ -195,17 +185,11 @@ def calculate_cpa(
     )
 
     velocity1_x, velocity1_y = (
-        calculate_velocity(
-            speed1,
-            course1
-        )
+        calculate_velocity(speed1, course1)
     )
 
     velocity2_x, velocity2_y = (
-        calculate_velocity(
-            speed2,
-            course2
-        )
+        calculate_velocity(speed2, course2)
     )
 
     relative_velocity_x = (
@@ -226,8 +210,7 @@ def calculate_cpa(
     )
 
     current_distance = sqrt(
-        relative_x ** 2
-        + relative_y ** 2
+        relative_x ** 2 + relative_y ** 2
     )
 
     motion_status = "Stationary Relative Motion"
@@ -259,8 +242,7 @@ def calculate_cpa(
             )
 
             dcpa_meters = sqrt(
-                closest_x ** 2
-                + closest_y ** 2
+                closest_x ** 2 + closest_y ** 2
             )
         else:
             motion_status = "Separating"
@@ -299,15 +281,15 @@ def classify_collision_risk(
             risk_level = "High"
             risk_score = 90
             reason = (
-                "Vessels have very close separation "
-                "without significant relative movement."
+                "Very close separation with "
+                "little relative movement."
             )
         elif current_distance_nm <= 1.0:
             risk_level = "Medium"
             risk_score = 60
             reason = (
-                "Vessels remain close with little "
-                "relative movement."
+                "Close separation with "
+                "little relative movement."
             )
         else:
             risk_level = "Low"
@@ -328,9 +310,7 @@ def classify_collision_risk(
         else:
             risk_level = "Low"
             risk_score = 10
-            reason = (
-                "The closest approach has passed."
-            )
+            reason = "Closest approach has passed."
 
     elif dcpa_nm <= 0.5 and tcpa_minutes <= 15:
         risk_level = "High"
@@ -361,7 +341,7 @@ def classify_collision_risk(
         risk_score = 20
         reason = (
             "No close encounter identified "
-            "by the current risk thresholds."
+            "by the current thresholds."
         )
 
     return {
@@ -371,33 +351,35 @@ def classify_collision_risk(
     }
 
 
-def get_nearest_vessel_position(
+def find_vessel_observation(
     dataframe: pd.DataFrame,
     vessel_id: int,
     event_time: pd.Timestamp
-) -> dict | None:
-    timestamp = pd.Timestamp(
-        event_time
-    )
+) -> dict:
+    timestamp = pd.Timestamp(event_time)
 
     if pd.isna(timestamp):
-        return None
+        return {
+            "position": None,
+            "time_gap_minutes": None,
+            "reason": "Invalid event timestamp"
+        }
 
     if timestamp.tzinfo is None:
-        timestamp = timestamp.tz_localize(
-            "UTC"
-        )
+        timestamp = timestamp.tz_localize("UTC")
     else:
-        timestamp = timestamp.tz_convert(
-            "UTC"
-        )
+        timestamp = timestamp.tz_convert("UTC")
 
     vessel_data = dataframe.loc[
         dataframe["vessel_id"] == vessel_id
     ].copy()
 
     if vessel_data.empty:
-        return None
+        return {
+            "position": None,
+            "time_gap_minutes": None,
+            "reason": "Vessel not found in AIS data"
+        }
 
     vessel_data["t"] = pd.to_datetime(
         vessel_data["t"],
@@ -412,40 +394,62 @@ def get_nearest_vessel_position(
         / 60
     )
 
-    vessel_data = vessel_data.loc[
-        vessel_data["time_gap_minutes"]
-        <= MAX_TIME_GAP_MINUTES
-    ].sort_values(
-        by=["time_gap_minutes", "t"]
+    vessel_data = (
+        vessel_data
+        .dropna(subset=["time_gap_minutes"])
+        .sort_values(
+            by=["time_gap_minutes", "t"]
+        )
     )
 
     if vessel_data.empty:
-        return None
+        return {
+            "position": None,
+            "time_gap_minutes": None,
+            "reason": "No valid AIS timestamp"
+        }
 
     nearest = vessel_data.iloc[0].to_dict()
 
-    required_fields = [
+    time_gap = float(
+        nearest["time_gap_minutes"]
+    )
+
+    if time_gap > MAX_TIME_GAP_MINUTES:
+        return {
+            "position": None,
+            "time_gap_minutes": round(time_gap, 4),
+            "reason": "AIS observation outside time tolerance"
+        }
+
+    values = {}
+
+    for field in [
         "lat",
         "lon",
         "speed",
         "course"
-    ]
-
-    values = {}
-
-    for field in required_fields:
+    ]:
         value = pd.to_numeric(
             nearest[field],
             errors="coerce"
         )
 
         if pd.isna(value):
-            return None
+            return {
+                "position": None,
+                "time_gap_minutes": round(time_gap, 4),
+                "reason": "Missing navigation data"
+            }
 
         values[field] = float(value)
 
         if not isfinite(values[field]):
-            return None
+            return {
+                "position": None,
+                "time_gap_minutes": round(time_gap, 4),
+                "reason": "Invalid navigation data"
+            }
 
     if (
         not -90 <= values["lat"] <= 90
@@ -453,24 +457,42 @@ def get_nearest_vessel_position(
         or values["speed"] < 0
         or not 0 <= values["course"] <= 360
     ):
-        return None
+        return {
+            "position": None,
+            "time_gap_minutes": round(time_gap, 4),
+            "reason": "Navigation values outside valid ranges"
+        }
 
     observation_time = pd.Timestamp(
         nearest["t"]
     )
 
-    return {
+    position = {
         "vessel_id": vessel_id,
-        "lat": values["lat"],
-        "lon": values["lon"],
-        "speed": values["speed"],
-        "course": values["course"],
+        **values,
         "timestamp": observation_time.isoformat(),
-        "time_gap_minutes": round(
-            float(nearest["time_gap_minutes"]),
-            4
-        )
+        "time_gap_minutes": round(time_gap, 4)
     }
+
+    return {
+        "position": position,
+        "time_gap_minutes": round(time_gap, 4),
+        "reason": None
+    }
+
+
+def get_nearest_vessel_position(
+    dataframe: pd.DataFrame,
+    vessel_id: int,
+    event_time: pd.Timestamp
+) -> dict | None:
+    result = find_vessel_observation(
+        dataframe,
+        vessel_id,
+        event_time
+    )
+
+    return result["position"]
 
 
 def assess_vessel_pair(
@@ -509,16 +531,16 @@ def analyze_collision_event(
             "Two different vessel IDs are required"
         )
 
-    vessel_data, _ = load_collision_datasets()
+    vessels, _ = load_collision_datasets()
 
     vessel1 = get_nearest_vessel_position(
-        vessel_data,
+        vessels,
         vessel_id1,
         event_time
     )
 
     vessel2 = get_nearest_vessel_position(
-        vessel_data,
+        vessels,
         vessel_id2,
         event_time
     )
@@ -533,98 +555,162 @@ def analyze_collision_event(
 
 
 def analyze_proximity_events() -> dict:
-    vessel_data, proximity_data = (
-        load_collision_datasets()
+    vessels, events = load_collision_datasets()
+
+    vessel_ids = pd.to_numeric(
+        vessels["vessel_id"],
+        errors="coerce"
     )
 
+    vessels = vessels.loc[
+        vessel_ids.notna()
+    ].copy()
+
+    vessels["vessel_id"] = (
+        vessel_ids.loc[vessels.index]
+        .astype("int64")
+    )
+
+    vessel_groups = {
+        vessel_id: group.copy()
+        for vessel_id, group in vessels.groupby("vessel_id")
+    }
+
+    columns = [
+        "proximity_event_id",
+        "vessel_id1",
+        "vessel_id2",
+        "event_time",
+        "assessment_status",
+        "assessment_reason",
+        "time_gap_vessel1_minutes",
+        "time_gap_vessel2_minutes",
+        "current_distance_nm",
+        "dcpa_nm",
+        "tcpa_minutes",
+        "motion_status",
+        "relative_speed_mps",
+        "risk_level",
+        "risk_score"
+    ]
+
     results = []
-    skipped_events = 0
 
-    for record in proximity_data.to_dict(
-        orient="records"
-    ):
-        vessel_id1 = int(
-            record["vessel_id1"]
+    for record in events.to_dict(orient="records"):
+        vessel_id1 = int(record["vessel_id1"])
+        vessel_id2 = int(record["vessel_id2"])
+        event_time = pd.Timestamp(record["t"])
+
+        empty_vessels = vessels.iloc[0:0]
+
+        group1 = vessel_groups.get(
+            vessel_id1,
+            empty_vessels
         )
 
-        vessel_id2 = int(
-            record["vessel_id2"]
+        group2 = vessel_groups.get(
+            vessel_id2,
+            empty_vessels
         )
 
-        event_time = pd.Timestamp(
-            record["t"]
-        )
-
-        if vessel_id1 == vessel_id2:
-            skipped_events += 1
-            continue
-
-        vessel1 = get_nearest_vessel_position(
-            vessel_data,
+        match1 = find_vessel_observation(
+            group1,
             vessel_id1,
             event_time
         )
 
-        vessel2 = get_nearest_vessel_position(
-            vessel_data,
+        match2 = find_vessel_observation(
+            group2,
             vessel_id2,
             event_time
         )
 
-        if vessel1 is None or vessel2 is None:
-            skipped_events += 1
-            continue
+        result = {
+            "proximity_event_id": int(
+                record["proximity_event_id"]
+            ),
+            "vessel_id1": vessel_id1,
+            "vessel_id2": vessel_id2,
+            "event_time": (
+                event_time.isoformat()
+                if pd.notna(event_time)
+                else None
+            ),
+            "assessment_status": "Insufficient Data",
+            "assessment_reason": None,
+            "time_gap_vessel1_minutes": (
+                match1["time_gap_minutes"]
+            ),
+            "time_gap_vessel2_minutes": (
+                match2["time_gap_minutes"]
+            ),
+            "current_distance_nm": None,
+            "dcpa_nm": None,
+            "tcpa_minutes": None,
+            "motion_status": None,
+            "relative_speed_mps": None,
+            "risk_level": None,
+            "risk_score": None
+        }
 
-        assessment = assess_vessel_pair(
-            vessel1,
-            vessel2
-        )
+        reasons = []
 
-        results.append(
-            {
-                "proximity_event_id": int(
-                    record["proximity_event_id"]
-                ),
-                "vessel_id1": vessel_id1,
-                "vessel_id2": vessel_id2,
-                "event_time": event_time.isoformat(),
-                "current_distance_nm": (
-                    assessment["current_distance_nm"]
-                ),
-                "dcpa_nm": assessment["dcpa_nm"],
-                "tcpa_minutes": (
-                    assessment["tcpa_minutes"]
-                ),
-                "motion_status": (
-                    assessment["motion_status"]
-                ),
-                "relative_speed_mps": (
-                    assessment["relative_speed_mps"]
-                ),
-                "risk_level": (
-                    assessment["risk_level"]
-                ),
-                "risk_score": (
-                    assessment["risk_score"]
-                )
-            }
-        )
+        if vessel_id1 == vessel_id2:
+            reasons.append("Same vessel ID")
+
+        if match1["reason"]:
+            reasons.append(
+                "Vessel 1: " + match1["reason"]
+            )
+
+        if match2["reason"]:
+            reasons.append(
+                "Vessel 2: " + match2["reason"]
+            )
+
+        if reasons:
+            result["assessment_reason"] = "; ".join(
+                reasons
+            )
+        else:
+            assessment = assess_vessel_pair(
+                match1["position"],
+                match2["position"]
+            )
+
+            result.update(
+                {
+                    "assessment_status": "Evaluated",
+                    "assessment_reason": (
+                        assessment["reason"]
+                    ),
+                    "current_distance_nm": (
+                        assessment["current_distance_nm"]
+                    ),
+                    "dcpa_nm": assessment["dcpa_nm"],
+                    "tcpa_minutes": (
+                        assessment["tcpa_minutes"]
+                    ),
+                    "motion_status": (
+                        assessment["motion_status"]
+                    ),
+                    "relative_speed_mps": (
+                        assessment["relative_speed_mps"]
+                    ),
+                    "risk_level": (
+                        assessment["risk_level"]
+                    ),
+                    "risk_score": (
+                        assessment["risk_score"]
+                    )
+                }
+            )
+
+        results.append(result)
 
     result_dataframe = pd.DataFrame(
         results,
-        columns=[
-            "proximity_event_id",
-            "vessel_id1",
-            "vessel_id2",
-            "event_time",
-            "current_distance_nm",
-            "dcpa_nm",
-            "tcpa_minutes",
-            "motion_status",
-            "relative_speed_mps",
-            "risk_level",
-            "risk_score"
-        ]
+        columns=columns
     )
 
     PROCESSED_DATA_DIR.mkdir(
@@ -637,32 +723,45 @@ def analyze_proximity_events() -> dict:
         index=False
     )
 
+    evaluated = [
+        result
+        for result in results
+        if result["assessment_status"] == "Evaluated"
+    ]
+
+    insufficient_data = (
+        len(results) - len(evaluated)
+    )
+
     high_risk = sum(
-        item["risk_level"] == "High"
-        for item in results
+        result["risk_level"] == "High"
+        for result in evaluated
     )
 
     medium_risk = sum(
-        item["risk_level"] == "Medium"
-        for item in results
+        result["risk_level"] == "Medium"
+        for result in evaluated
     )
 
     low_risk = sum(
-        item["risk_level"] == "Low"
-        for item in results
+        result["risk_level"] == "Low"
+        for result in evaluated
     )
 
-    results.sort(
-        key=lambda item: item["risk_score"],
+    evaluated.sort(
+        key=lambda result: result["risk_score"],
         reverse=True
     )
 
     return {
-        "total_events": len(results),
-        "source_events": len(proximity_data),
-        "skipped_events": skipped_events,
+        "total_events": len(evaluated),
+        "source_events": len(results),
+        "evaluated_events": len(evaluated),
+        "skipped_events": insufficient_data,
+        "insufficient_data_events": insufficient_data,
         "high_risk": high_risk,
         "medium_risk": medium_risk,
         "low_risk": low_risk,
-        "events": results[:20]
+        "results_file": COLLISION_RESULTS_PATH.name,
+        "events": evaluated[:20]
     }
