@@ -159,7 +159,7 @@ def sample_vessel_alerts(vessel_id):
 def test_collision_summary_api(monkeypatch):
     monkeypatch.setattr(
         collisions,
-        "analyze_proximity_events",
+        "get_collision_results_summary",
         lambda: SAMPLE_COLLISION_SUMMARY
     )
 
@@ -174,6 +174,43 @@ def test_collision_summary_api(monkeypatch):
     assert data["insufficient_data_events"] == 1
     assert data["high_risk"] == 1
     assert data["low_risk"] == 0
+
+
+def test_collision_processing_api(monkeypatch):
+    monkeypatch.setattr(
+        collisions,
+        "analyze_proximity_events",
+        lambda: SAMPLE_COLLISION_SUMMARY
+    )
+
+    response = client.post("/collisions/process")
+
+    assert response.status_code == 200
+    assert response.json()["source_events"] == 2
+    assert response.json()["evaluated_events"] == 1
+
+
+def test_collision_summary_does_not_reprocess(monkeypatch):
+    monkeypatch.setattr(
+        collisions,
+        "get_collision_results_summary",
+        lambda: SAMPLE_COLLISION_SUMMARY
+    )
+
+    def unexpected_processing():
+        raise AssertionError(
+            "GET summary must not reprocess collision data"
+        )
+
+    monkeypatch.setattr(
+        collisions,
+        "analyze_proximity_events",
+        unexpected_processing
+    )
+
+    response = client.get("/collisions/summary")
+
+    assert response.status_code == 200
 
 
 def test_collision_pair_api(monkeypatch):
@@ -230,6 +267,19 @@ def test_collision_pair_not_found(monkeypatch):
     )
 
     assert response.status_code == 404
+
+
+def test_collision_pair_same_vessel():
+    response = client.get(
+        "/collisions/analyze",
+        params={
+            "vessel_id1": 101,
+            "vessel_id2": 101,
+            "event_time": "2023-02-09T10:00:00Z"
+        }
+    )
+
+    assert response.status_code == 400
 
 
 def test_collision_pair_requires_timestamp():
@@ -290,17 +340,15 @@ def test_alert_filter_by_type_api(monkeypatch):
 
     response = client.get(
         "/alerts/",
-        params={
-            "alert_type": "collision"
-        }
+        params={"alert_type": "collision"}
     )
 
     assert response.status_code == 200
-
-    data = response.json()
-
-    assert data["total"] == 1
-    assert data["alerts"][0]["alert_type"] == "collision"
+    assert response.json()["total"] == 1
+    assert (
+        response.json()["alerts"][0]["alert_type"]
+        == "collision"
+    )
 
 
 def test_alert_filter_by_severity_api(monkeypatch):
@@ -312,17 +360,15 @@ def test_alert_filter_by_severity_api(monkeypatch):
 
     response = client.get(
         "/alerts/",
-        params={
-            "severity": "High"
-        }
+        params={"severity": "High"}
     )
 
     assert response.status_code == 200
-
-    data = response.json()
-
-    assert data["total"] == 1
-    assert data["alerts"][0]["severity"] == "High"
+    assert response.json()["total"] == 1
+    assert (
+        response.json()["alerts"][0]["severity"]
+        == "High"
+    )
 
 
 def test_alert_listing_limit_api(monkeypatch):
@@ -334,9 +380,7 @@ def test_alert_listing_limit_api(monkeypatch):
 
     response = client.get(
         "/alerts/",
-        params={
-            "limit": 1
-        }
+        params={"limit": 1}
     )
 
     assert response.status_code == 200
@@ -363,7 +407,10 @@ def test_vessel_specific_alerts_api(monkeypatch):
 
     assert data["vessel_id"] == 102
     assert data["total_alerts"] == 1
-    assert data["alerts"][0]["alert_type"] == "collision"
+    assert (
+        data["alerts"][0]["alert_type"]
+        == "collision"
+    )
 
 
 def test_unknown_vessel_alerts_api(monkeypatch):
@@ -380,7 +427,24 @@ def test_unknown_vessel_alerts_api(monkeypatch):
     assert response.json()["alerts"] == []
 
 
-def test_collision_summary_missing_dataset(monkeypatch):
+def test_collision_summary_missing_results(monkeypatch):
+    def missing_results():
+        raise FileNotFoundError(
+            "Collision results are not available"
+        )
+
+    monkeypatch.setattr(
+        collisions,
+        "get_collision_results_summary",
+        missing_results
+    )
+
+    response = client.get("/collisions/summary")
+
+    assert response.status_code == 404
+
+
+def test_collision_processing_missing_dataset(monkeypatch):
     def missing_dataset():
         raise FileNotFoundError(
             "Processed collision dataset missing"
@@ -392,10 +456,6 @@ def test_collision_summary_missing_dataset(monkeypatch):
         missing_dataset
     )
 
-    response = client.get("/collisions/summary")
+    response = client.post("/collisions/process")
 
     assert response.status_code == 404
-    assert (
-        response.json()["detail"]
-        == "Processed collision dataset missing"
-    )

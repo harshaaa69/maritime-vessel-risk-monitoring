@@ -1,4 +1,7 @@
+
 from datetime import datetime
+
+import pandas as pd
 
 from fastapi import (
     APIRouter,
@@ -6,7 +9,9 @@ from fastapi import (
     Query
 )
 
-import pandas as pd
+from backend.services.collision_results import (
+    get_collision_results_summary
+)
 
 from backend.services.collision_risk import (
     analyze_collision_event,
@@ -20,8 +25,8 @@ router = APIRouter(
 )
 
 
-@router.get("/summary")
-def collision_summary():
+@router.post("/process")
+def process_collision_events():
     try:
         return analyze_proximity_events()
 
@@ -31,9 +36,27 @@ def collision_summary():
             detail=str(error)
         )
 
-    except Exception as error:
+    except ValueError as error:
         raise HTTPException(
-            status_code=500,
+            status_code=400,
+            detail=str(error)
+        )
+
+
+@router.get("/summary")
+def collision_summary():
+    try:
+        return get_collision_results_summary()
+
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
             detail=str(error)
         )
 
@@ -44,19 +67,19 @@ def analyze_vessel_pair(
     vessel_id2: int = Query(...),
     event_time: datetime = Query(...)
 ):
-    try:
-        timestamp = pd.Timestamp(
-            event_time
+    if vessel_id1 == vessel_id2:
+        raise HTTPException(
+            status_code=400,
+            detail="Two different vessel IDs are required"
         )
 
+    try:
+        timestamp = pd.Timestamp(event_time)
+
         if timestamp.tzinfo is None:
-            timestamp = timestamp.tz_localize(
-                "UTC"
-            )
+            timestamp = timestamp.tz_localize("UTC")
         else:
-            timestamp = timestamp.tz_convert(
-                "UTC"
-            )
+            timestamp = timestamp.tz_convert("UTC")
 
         result = analyze_collision_event(
             vessel_id1=vessel_id1,
@@ -68,8 +91,8 @@ def analyze_vessel_pair(
             raise HTTPException(
                 status_code=404,
                 detail=(
-                    "Unable to find valid AIS "
-                    "positions for the vessel pair"
+                    "No synchronized valid AIS positions "
+                    "found for the vessel pair"
                 )
             )
 
@@ -84,8 +107,8 @@ def analyze_vessel_pair(
             detail=str(error)
         )
 
-    except Exception as error:
+    except ValueError as error:
         raise HTTPException(
-            status_code=500,
+            status_code=400,
             detail=str(error)
         )
