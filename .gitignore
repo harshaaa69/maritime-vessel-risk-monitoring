@@ -26,9 +26,6 @@ coverage/
 *.sqlite3
 *.db-journal
 
-data/raw/
-data/processed/
-
 models/*.pkl
 models/*.joblib
 models/*.pt
