@@ -3,6 +3,8 @@ import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import MaritimeExperience from "@/components/MaritimeExperience";
 import TechnologySection from "@/components/TechnologySection";
+import MonitoringOverview from "@/components/MonitoringOverview";
+import MaritimeMapLoader from "@/components/MaritimeMapLoader";
 import Footer from "@/components/Footer";
 
 export default function Home() {
@@ -45,35 +47,9 @@ export default function Home() {
 
       <TechnologySection />
 
-      <section
-        id="monitoring"
-        className="section border-t border-white/10 bg-[#0d1920]"
-      >
-        <div className="container">
-          <span className="section-label">
-            Explore Intelligence
-          </span>
+      <MonitoringOverview />
 
-          <h2
-            className="section-heading mt-8 max-w-[900px]"
-            style={{
-              fontFamily: "var(--font-manrope), sans-serif",
-            }}
-          >
-            From movement data
-            <span className="block text-[#a6e5db]">
-              to meaningful insight.
-            </span>
-          </h2>
-
-          <p className="body-copy mt-8 max-w-[650px]">
-            Our monitoring experience will connect directly
-            to the existing FastAPI backend to present
-            recorded vessel trajectories, unusual movements,
-            collision-risk assessments, and maritime alerts.
-          </p>
-        </div>
-      </section>
+      <MaritimeMapLoader />
 
       <Footer />
     </main>
