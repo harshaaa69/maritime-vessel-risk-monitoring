@@ -5,6 +5,9 @@ import MaritimeExperience from "@/components/MaritimeExperience";
 import TechnologySection from "@/components/TechnologySection";
 import MonitoringOverview from "@/components/MonitoringOverview";
 import MaritimeMapLoader from "@/components/MaritimeMapLoader";
+import AnomalyOverview from "@/components/AnomalyOverview";
+import CollisionOverview from "@/components/CollisionOverview";
+import MaritimeAlerts from "@/components/MaritimeAlerts";
 import Footer from "@/components/Footer";
 
 export default function Home() {
@@ -50,6 +53,12 @@ export default function Home() {
       <MonitoringOverview />
 
       <MaritimeMapLoader />
+
+      <AnomalyOverview />
+
+      <CollisionOverview />
+
+      <MaritimeAlerts />
 
       <Footer />
     </main>

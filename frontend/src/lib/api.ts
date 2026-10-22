@@ -46,6 +46,73 @@ export interface VesselTrajectory {
   trajectory: TrajectoryPoint[];
 }
 
+export interface AnomalyRecord {
+  vessel_id: number;
+  timestamp: string;
+  latitude: number;
+  longitude: number;
+  speed: number;
+  course_change: number;
+  absolute_speed_change: number;
+  anomaly_score: number;
+}
+
+export interface AnomalySummary {
+  total_records: number;
+  normal_records: number;
+  anomaly_records: number;
+  vessels_with_anomalies: number;
+  anomaly_percentage: number;
+  top_anomalies: AnomalyRecord[];
+}
+
+export interface CollisionEvent {
+  proximity_event_id: number;
+  vessel_id1: number;
+  vessel_id2: number;
+  event_time: string;
+  assessment_status: string;
+  assessment_reason: string;
+  time_gap_vessel1_minutes: number | null;
+  time_gap_vessel2_minutes: number | null;
+  current_distance_nm: number | null;
+  dcpa_nm: number | null;
+  tcpa_minutes: number | null;
+  motion_status: string | null;
+  relative_speed_mps: number | null;
+  risk_level: string | null;
+  risk_score: number | null;
+}
+
+export interface CollisionSummary {
+  total_events: number;
+  source_events: number;
+  evaluated_events: number;
+  skipped_events: number;
+  insufficient_data_events: number;
+  high_risk: number;
+  medium_risk: number;
+  low_risk: number;
+  results_file: string;
+  events: CollisionEvent[];
+}
+
+export interface AlertSourceStatus {
+  anomaly_results_available: boolean;
+  collision_results_available: boolean;
+}
+
+export interface AlertSummary {
+  total_alerts: number;
+  anomaly_alerts: number;
+  collision_alerts: number;
+  high_severity: number;
+  medium_severity: number;
+  review_required: number;
+  affected_vessels: number;
+  source_status: AlertSourceStatus;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -109,7 +176,10 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
-function validateLimit(limit: number, maximum: number): number {
+function validateLimit(
+  limit: number,
+  maximum: number
+): number {
   if (
     !Number.isInteger(limit) ||
     limit < 1 ||
@@ -159,6 +229,33 @@ export function getVesselTrajectory(
 
   return request<VesselTrajectory>(
     `/monitoring/vessels/${vesselId}/trajectory?limit=${validatedLimit}`,
+    signal
+  );
+}
+
+export function getAnomalySummary(
+  signal?: AbortSignal
+): Promise<AnomalySummary> {
+  return request<AnomalySummary>(
+    "/anomalies/summary",
+    signal
+  );
+}
+
+export function getCollisionSummary(
+  signal?: AbortSignal
+): Promise<CollisionSummary> {
+  return request<CollisionSummary>(
+    "/collisions/summary",
+    signal
+  );
+}
+
+export function getAlertSummary(
+  signal?: AbortSignal
+): Promise<AlertSummary> {
+  return request<AlertSummary>(
+    "/alerts/summary",
     signal
   );
 }
