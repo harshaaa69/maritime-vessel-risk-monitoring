@@ -2,11 +2,13 @@
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import MaritimeExperience from "@/components/MaritimeExperience";
+import TechnologySection from "@/components/TechnologySection";
 
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#071015] text-[#f2f5f3]">
       <Header />
+
       <Hero />
 
       <section
@@ -41,38 +43,16 @@ export default function Home() {
 
       <MaritimeExperience />
 
-      <section
-        id="technology"
-        className="section border-t border-white/10"
-      >
-        <div className="container">
-          <span className="section-label">Technology</span>
-
-          <h2
-            className="section-heading mt-8 max-w-[900px]"
-            style={{
-              fontFamily: "var(--font-manrope), sans-serif",
-            }}
-          >
-            Intelligence built
-            <br />
-            on data.
-          </h2>
-
-          <p className="body-copy mt-8 max-w-[640px]">
-            Combining historical AIS records, machine learning,
-            and DCPA/TCPA-based encounter analysis to support
-            vessel movement assessment.
-          </p>
-        </div>
-      </section>
+      <TechnologySection />
 
       <section
         id="monitoring"
         className="section border-t border-white/10 bg-[#0d1920]"
       >
         <div className="container">
-          <span className="section-label">Explore Intelligence</span>
+          <span className="section-label">
+            Explore Intelligence
+          </span>
 
           <h2
             className="section-heading mt-8 max-w-[900px]"
@@ -98,8 +78,10 @@ export default function Home() {
         <div className="container flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-[26px] font-semibold tracking-[-0.07em]">
-              NAVA<span className="text-[#a6e5db]">.</span>
+              NAVA
+              <span className="text-[#a6e5db]">.</span>
             </p>
+
             <p className="mt-2 text-[11px] tracking-[0.12em] text-[#81949b] uppercase">
               Maritime Intelligence
             </p>
