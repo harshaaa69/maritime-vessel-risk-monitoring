@@ -3,6 +3,7 @@ import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import MaritimeExperience from "@/components/MaritimeExperience";
 import TechnologySection from "@/components/TechnologySection";
+import Footer from "@/components/Footer";
 
 export default function Home() {
   return (
@@ -26,8 +27,7 @@ export default function Home() {
               }}
             >
               A clearer view of
-              <br />
-              <span className="text-[#a6e5db]">
+              <span className="block text-[#a6e5db]">
                 maritime movement.
               </span>
             </h2>
@@ -61,38 +61,21 @@ export default function Home() {
             }}
           >
             From movement data
-            <br />
-            to meaningful insight.
+            <span className="block text-[#a6e5db]">
+              to meaningful insight.
+            </span>
           </h2>
 
           <p className="body-copy mt-8 max-w-[650px]">
-            Our vessel monitoring experience will connect
-            directly to the existing FastAPI backend to present
+            Our monitoring experience will connect directly
+            to the existing FastAPI backend to present
             recorded vessel trajectories, unusual movements,
             collision-risk assessments, and maritime alerts.
           </p>
         </div>
       </section>
 
-      <footer className="border-t border-white/10 py-12">
-        <div className="container flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-[26px] font-semibold tracking-[-0.07em]">
-              NAVA
-              <span className="text-[#a6e5db]">.</span>
-            </p>
-
-            <p className="mt-2 text-[11px] tracking-[0.12em] text-[#81949b] uppercase">
-              Maritime Intelligence
-            </p>
-          </div>
-
-          <p className="max-w-[430px] text-[12px] leading-7 text-[#81949b] md:text-right">
-            Maritime Vessel Route Anomaly and Collision Risk
-            Monitoring System. Historical AIS data analysis.
-          </p>
-        </div>
-      </footer>
+      <Footer />
     </main>
   );
 }
