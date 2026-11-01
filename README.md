@@ -1,262 +1,570 @@
+
 # Maritime Vessel Route Anomaly and Collision Risk Monitoring System
 
-An MCA project that processes Automatic Identification System (AIS) vessel-position records, identifies unusual movement patterns using Isolation Forest, estimates potential vessel encounters using Closest Point of Approach (CPA) calculations and exposes monitoring and alert information through a FastAPI backend and Next.js frontend.
+An MCA major project for analysing historical Automatic Identification System (AIS) vessel-position records, detecting unusual vessel movement, evaluating potential vessel encounters, predicting short-term vessel trajectories, and presenting maritime analysis through the NAVA Maritime Intelligence web application.
 
-> **Data scope:** The current implementation uses historical AIS records and simulated vessel-proximity events. Its risk assessments are analytical screening outputs, **not verified accidents, real-time navigational warnings, or a substitute for marine safety systems**.
+The system uses Python, FastAPI, Isolation Forest, vessel-motion calculations, Next.js, and Leaflet.
 
-## Technology stack
+## Important Scope
+
+The current system analyses historical AIS observations and simulated vessel-proximity events.
+
+It does not provide live vessel tracking, verified accident prediction, or operational navigation guidance.
+
+Anomaly scores, movement deviations, collision-risk categories, and future-position estimates are analytical results generated from the available data and configured methods.
+
+## Technology Stack
 
 | Layer | Technologies |
 | --- | --- |
-| Backend | Python 3.11, FastAPI, SQLAlchemy, SQLite |
+| Programming | Python 3.11, TypeScript |
+| Backend | FastAPI, SQLAlchemy, SQLite |
 | Data processing | Pandas, NumPy |
-| Anomaly detection | scikit-learn Isolation Forest, joblib |
-| Collision assessment | Relative motion, DCPA and TCPA |
-| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| Maps | Leaflet, React Leaflet |
-| Tests | Pytest, FastAPI TestClient |
+| Anomaly detection | scikit-learn Isolation Forest |
+| Trajectory prediction | Constant-velocity geographic projection |
+| Collision assessment | Relative motion, DCPA, TCPA |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4 |
+| Mapping | Leaflet, React Leaflet |
+| Model persistence | joblib |
+| Testing | Pytest, FastAPI TestClient, ESLint, TypeScript |
 
-## Project structure
+## Main Features
+
+### 1. AIS Data Processing
+
+Processes historical vessel-position data, including vessel identifiers, timestamps, geographic coordinates, speed, course, and heading.
+
+The preprocessing pipeline prepares data for trajectory analysis and downstream monitoring.
+
+### 2. Feature Engineering
+
+Calculates movement-related features including:
+
+- Speed changes
+- Course changes
+- Absolute speed changes
+- Time gaps
+- Distance between observations
+- Movement rates
+- Heading and course differences
+- Vessel trajectory information
+
+### 3. Vessel Anomaly Detection
+
+Uses Isolation Forest to identify observations with unusual movement patterns.
+
+The anomaly model is unsupervised. Detected anomalies are not automatically confirmed navigation violations or accidents.
+
+### 4. Collision Risk Assessment
+
+Evaluates potential vessel encounters using available AIS observations and relative-motion calculations.
+
+The system calculates Closest Point of Approach measurements and assigns screening risk categories when sufficient data is available.
+
+Events with insufficient synchronized observations remain unclassified instead of being incorrectly labelled as low risk.
+
+### 5. Maritime Alerts
+
+Combines available anomaly-detection and collision-assessment results into an alert-oriented monitoring interface.
+
+The alerts represent historical analytical findings, not real-time maritime safety warnings.
+
+### 6. Vessel Trajectory Prediction
+
+Estimates future vessel positions using the latest available observed position, speed, and course.
+
+The implemented baseline uses a constant-velocity geographic projection.
+
+Supported forecast examples include:
+
+- 5-minute position estimate
+- 10-minute position estimate
+- 15-minute position estimate
+
+The prediction assumes the vessel maintains its observed speed and course. Actual movement may differ.
+
+### 7. Vessel Behaviour Analysis
+
+Analyses observed vessel movement for:
+
+- Prolonged low-speed stopping sequences
+- Significant changes relative to recent movement direction
+- Cross-track distance from the recent movement baseline
+
+Movement deviations are measured against recent observed movement, not an independently verified planned route.
+
+The stopping detector uses a strict speed threshold and minimum observed duration. A zero-event result does not prove that vessels never stopped.
+
+### 8. NAVA Maritime Intelligence Website
+
+The web application provides:
+
+- Maritime monitoring overview
+- Interactive geographic map
+- Historical vessel-position markers
+- Searchable vessel directory
+- Vessel-specific recorded trajectories
+- Predicted vessel routes
+- Behaviour-analysis summaries
+- Vessel-specific deviation information
+- Anomaly and collision-risk summaries
+- Maritime alert information
+
+The map displays historical AIS data and calculated forecasts. It does not ingest a live AIS stream.
+
+## Project Structure
 
 ```text
-backend/
-  config.py
-  database.py
-  main.py
-  routes/
-    alerts.py
-    analytics.py
-    anomalies.py
-    collisions.py
-    datasets.py
-    health.py
-    monitoring.py
-    vessels.py
-  services/
-    ais_preprocessor.py
-    alert_service.py
-    anomaly_detector.py
-    collision_results.py
-    collision_risk.py
-    feature_engineering.py
-    monitoring_service.py
-frontend/
-  package.json
-  package-lock.json
-scripts/
-  check_ais_timestamps.py
-  diagnose_ais_movement.py
-  diagnose_collision_skips.py
-  evaluate_backend_results.py
-  smoke_test_backend.py
-tests/
-requirements.txt
+maritime-vessel-risk-monitoring/
+├── backend/
+│   ├── main.py
+│   ├── config.py
+│   ├── database.py
+│   ├── routes/
+│   │   ├── alerts.py
+│   │   ├── analytics.py
+│   │   ├── anomalies.py
+│   │   ├── behavior.py
+│   │   ├── collisions.py
+│   │   ├── datasets.py
+│   │   ├── health.py
+│   │   ├── monitoring.py
+│   │   ├── predictions.py
+│   │   └── vessels.py
+│   └── services/
+│       ├── ais_preprocessor.py
+│       ├── alert_service.py
+│       ├── anomaly_detector.py
+│       ├── collision_results.py
+│       ├── collision_risk.py
+│       ├── feature_engineering.py
+│       ├── monitoring_service.py
+│       ├── trajectory_prediction.py
+│       ├── trajectory_evaluation.py
+│       └── vessel_behavior.py
+├── data/
+│   ├── raw/
+│   └── processed/
+├── frontend/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── components/
+│   │   └── lib/
+│   ├── package.json
+│   └── package-lock.json
+├── scripts/
+├── tests/
+├── requirements.txt
+├── README.md
+└── .gitignore
 ```
 
-Generated data, trained models, environment files, and the local SQLite database are deliberately excluded from version control. A fresh clone will not contain them.
+The structure above highlights the main application files and folders rather than every file in the repository.
 
-## Prerequisites
+## Development Requirements
 
-- Python **3.11** (the validated development environment used Python 3.11.16)
-- Node.js and npm compatible with the frontend's Next.js version; verify the required Node.js version before installation
+Install:
+
+- Python 3.11
+- Node.js and npm compatible with Next.js 16
 - Git
-- The two input CSV files described below
 
-### 1. Clone the project
+The validated backend development environment uses Python 3.11.
+
+The frontend package manifest uses Next.js 16.4.2 and React 19.3.0.
+
+A working internet connection is needed to obtain dependencies and display the external basemap.
+
+## Installation
+
+### 1. Clone the Repository
 
 ```bash
 git clone <YOUR_PRIVATE_REPOSITORY_URL>
 cd maritime-vessel-risk-monitoring
 ```
 
-Replace the placeholder with the repository's actual clone URL. Access to the private repository is required.
+Replace the placeholder with the actual private repository URL.
 
-### 2. Set up the Python backend
+Repository access is required.
 
-**macOS / Linux:**
+### 2. Create the Python Virtual Environment
+
+#### macOS / Linux
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip check
 ```
 
-**Windows PowerShell:**
+#### Windows PowerShell
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell activation is restricted, use the virtual environment's Python executable directly or follow your institution's approved PowerShell configuration.
+
+### 3. Install Backend Dependencies
+
+From the repository root:
+
+```bash
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-If PowerShell prevents activation, use `.venv\Scripts\python.exe` in place of `python` in subsequent commands or configure script execution according to your institution's security policy.
+The dependency manifest was generated from the validated development environment.
 
-The dependency versions in `requirements.txt` were validated in the existing macOS environment; a clean Windows installation has **not yet been verified**.
+A completely clean installation on Windows has not yet been verified.
 
-### 3. Place the datasets
+### 4. Verify Dataset Availability
 
-Create `data/raw/` inside the repository and copy these files into it:
+The project uses the following historical source datasets:
 
 ```text
-data/
-  raw/
-    vessel_positions.csv
-    simulated_vessel_proximity_events.csv
+data/raw/vessel_positions.csv
+data/raw/simulated_vessel_proximity_events.csv
 ```
 
-The input files are not committed to Git. Ensure that you have permission to use and share them. Do not rename the filenames without adjusting the preprocessing implementation.
+The original input datasets must be provided when reproducing preprocessing and training from source.
 
-### 4. Start the backend
+The current repository audit confirmed that these processed AIS files are tracked:
 
-From the **repository root**, with the virtual environment active:
+```text
+data/processed/processed_vessel_positions.csv
+data/processed/feature_engineered_vessel_positions.csv
+```
+
+Other generated data, model artifacts, and collision or anomaly result files may require regeneration.
+
+Do not assume that the presence of processed AIS records alone means all downstream saved results are available.
+
+### 5. Run the Backend
+
+From the repository root with the virtual environment active:
 
 ```bash
 python -m uvicorn backend.main:app --reload
 ```
 
-- API base: http://127.0.0.1:8000
-- Interactive API documentation: http://127.0.0.1:8000/docs
-- OpenAPI specification: http://127.0.0.1:8000/openapi.json
+Backend API:
 
-Use another terminal for the commands below while the backend is running.
+http://127.0.0.1:8000
 
-### 5. Generate the processed datasets and model results
+Interactive API documentation:
 
-The following API calls are based on the implemented route definitions. Run them in this order for a fresh installation:
+http://127.0.0.1:8000/docs
 
-**Preprocess raw AIS and proximity datasets:**
+OpenAPI specification:
+
+http://127.0.0.1:8000/openapi.json
+
+### 6. Run the Frontend
+
+Open a separate terminal.
+
+From the repository root:
+
+```bash
+cd frontend
+npm ci
+```
+
+Create a `.env.local` file using the values in `.env.example`.
+
+The expected local configuration is:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
+```
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+Open:
+
+http://localhost:3000
+
+The FastAPI backend must also be running for the monitoring, prediction, behaviour, anomaly, collision, and alert data to load.
+
+### 7. Production Build Verification
+
+From the `frontend` folder:
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+The project has successfully completed these checks in the existing macOS development environment.
+
+## Data Processing and Model Generation
+
+For reproducing the analytical pipeline from the original datasets, use the available backend processing routes.
+
+### Preprocess Source Data
 
 ```bash
 curl -X POST http://127.0.0.1:8000/datasets/preprocess
 ```
 
-**Train and save the anomaly-detection model and scored results:**
+### Generate Movement Features
+
+The anomaly-detection model depends on engineered movement features.
+
+Inspect the available analytics endpoints at:
+
+http://127.0.0.1:8000/docs
+
+The feature-generation API invocation must be confirmed against the current backend implementation before treating the fresh-clone pipeline as fully verified.
+
+### Train the Anomaly Model
 
 ```bash
 curl -X POST http://127.0.0.1:8000/anomalies/train
 ```
 
-**Calculate and save collision assessments:**
+### Process Collision Assessments
 
 ```bash
 curl -X POST http://127.0.0.1:8000/collisions/process
 ```
 
-The anomaly pipeline consumes engineered movement features. If a fresh run of `/anomalies/train` reports missing feature data, inspect `backend/routes/analytics.py` and `backend/services/feature_engineering.py` for the corresponding feature-generation step; that step's exact invocation has not yet been verified in this setup guide. Each operation can also be executed from the interactive API documentation at `/docs`.
-
-**Read the saved collision assessment summary:**
+### Inspect Collision Results
 
 ```bash
 curl http://127.0.0.1:8000/collisions/summary
 ```
 
-`GET /collisions/summary` reads the stored assessment CSV; it does not recompute vessel encounters. Rerun `POST /collisions/process` when the underlying processed data changes.
+The collision summary reads previously generated results. It does not automatically regenerate them.
 
-### 6. Run the frontend
+The precise end-to-end regeneration sequence must be tested in a clean environment before declaring the installation fully reproducible.
 
-In a second terminal, from the repository root:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open http://localhost:3000. The frontend is currently an initial implementation and is scheduled for redesign. Environment variables and backend URL configuration should be verified in the frontend source before deployment. Do not commit `frontend/.env.local`.
-
-For a local production build check:
-
-```bash
-npm run build
-```
-
-## Backend API reference
+## Main API Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/` | API status message |
-| GET | `/openapi.json` | Full API specification |
-| GET | `/datasets/inspect/{filename}` | Inspect a raw AIS dataset |
-| POST | `/datasets/preprocess` | Preprocess input data |
-| GET | `/datasets/trajectory-summary` | Summarize trajectories |
-| POST | `/anomalies/train` | Train the anomaly model and generate results |
-| GET | `/anomalies/summary` | Read anomaly statistics |
-| GET | `/anomalies/vessel/{vessel_id}` | Read vessel anomaly results |
-| POST | `/collisions/process` | Compute and save proximity assessments |
-| GET | `/collisions/summary` | Read stored collision assessment statistics |
-| GET | `/collisions/analyze` | Analyze a vessel pair at a specified timestamp |
+| GET | `/` | Backend status |
+| GET | `/health` | Health check |
 | GET | `/monitoring/summary` | Monitoring statistics |
-| GET | `/monitoring/vessels` | Latest vessel positions |
-| GET | `/monitoring/vessels/{vessel_id}/trajectory` | Vessel trajectory |
-| GET | `/alerts/summary` | Unified alert statistics |
-| GET | `/alerts/` | Unified alert list with filters and limits |
-| GET | `/alerts/vessel/{vessel_id}` | Alerts involving one vessel |
+| GET | `/monitoring/vessels` | Vessel positions |
+| GET | `/monitoring/vessels/{vessel_id}/trajectory` | Recorded trajectory |
+| GET | `/anomalies/summary` | Anomaly statistics |
+| GET | `/collisions/summary` | Collision-risk summary |
+| GET | `/alerts/summary` | Maritime alert summary |
+| GET | `/predictions/vessels/{vessel_id}` | Future-position predictions |
+| GET | `/behavior/summary` | Vessel behaviour statistics |
+| GET | `/behavior/vessels/{vessel_id}` | Vessel-specific behaviour events |
 
-Other routes are registered in `backend/routes/`; see `/docs` for the complete, current API reference and query parameter types.
+Additional data-processing, model-training, collision-analysis, anomaly, and alert endpoints are documented through FastAPI's `/docs` interface.
 
-## Collision assessment interpretation
+## Validated Dataset Results
 
-Each source proximity event is preserved in `data/processed/collision_risk_results.csv`.
+The following results were obtained from the project's current historical development dataset.
 
-- **Evaluated:** Both vessels have usable AIS observations within the configured one-minute tolerance; a DCPA/TCPA-based classification is generated.
-- **Insufficient Data:** One or both vessels lack an acceptable synchronized observation, or navigation values are unusable. Risk is deliberately left blank, not classified as Low.
-- **High / Medium / Low:** Screening categories defined by the application's relative-motion thresholds, not verified accident outcomes.
+| Metric | Result |
+| --- | ---: |
+| Processed AIS records | 28,069 |
+| Valid monitoring records | 28,047 |
+| Unique vessels | 474 |
+| Anomalous AIS observations | 1,401 |
+| Vessels with anomalies | 370 |
+| Source vessel-proximity events | 237 |
+| Evaluated collision events | 115 |
+| Insufficient-data collision events | 122 |
+| High-risk assessed events | 104 |
+| Medium-risk assessed events | 11 |
+| Low-risk assessed events | 0 |
+| Combined maritime alerts | 1,516 |
+| Vessels affected by alerts | 421 |
 
-## Tests and diagnostics
+These are dataset-specific analytical results, not universal model performance measures.
 
-Run all backend tests from the **repository root**:
+### Trajectory Prediction Evaluation
+
+The constant-velocity prediction baseline was evaluated against available future AIS observations.
+
+| Prediction horizon | Matched observations | Mean error | RMSE |
+| --- | ---: | ---: | ---: |
+| 5 minutes | 20,396 | 0.3311 km | 0.4073 km |
+| 10 minutes | 19,875 | 0.4097 km | 0.5516 km |
+| 15 minutes | 19,136 | 0.5551 km | 0.7940 km |
+
+The evaluation uses available matched observations within the configured temporal tolerance.
+
+Results should not be interpreted as guaranteed real-world forecasting accuracy.
+
+### Vessel Behaviour Analysis Results
+
+| Metric | Result |
+| --- | ---: |
+| Valid AIS observations | 28,047 |
+| Vessels analysed | 474 |
+| Recent-movement deviation events | 95 |
+| Qualifying prolonged stopping events | 0 |
+
+The stopping rule requires low-speed observations of no more than 0.5 knots, a minimum observed duration of 15 minutes, and consecutive reporting gaps no greater than 10 minutes.
+
+The current dataset contains no observations at or below 0.5 knots. Consequently, the strict stopping rule detected no qualifying events.
+
+Movement deviations use configurable bearing-change and cross-track-distance thresholds relative to recent observed movement.
+
+They are not confirmed deviations from an authorised voyage plan.
+
+## Testing
+
+### Backend Tests
+
+From the repository root with the virtual environment active:
 
 ```bash
-python -m pytest tests/ -v
+python -m pytest -q
 ```
 
-At the most recent verified milestone, **63 tests passed**. The suite produced one Starlette/httpx deprecation warning; it did not cause a failure.
+Most recently verified result:
 
-After placing and processing the project's expected datasets, run the real-data smoke test:
+```text
+82 passed
+```
+
+### API Integration Checks
+
+Ten primary API endpoints were tested through FastAPI's TestClient.
+
+Validated modules:
+
+- Health
+- Monitoring summary
+- Vessel positions
+- Vessel trajectories
+- Anomaly detection
+- Collision assessment
+- Maritime alerts
+- Trajectory prediction
+- Behaviour summary
+- Vessel-specific behaviour
+
+Most recently verified result:
+
+```text
+Passed: 10/10
+All API integration checks passed.
+```
+
+### Frontend Checks
+
+From the `frontend` folder:
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+All three checks passed in the existing development environment.
+
+### Additional Diagnostics
+
+The repository also includes diagnostic and smoke-testing scripts.
+
+From the repository root:
 
 ```bash
 python -m scripts.smoke_test_backend
 ```
 
-This script checks dataset counts, API responses and consistency of anomaly and collision alert totals. It is intentionally specific to the project's current development dataset; different datasets may require updating its expected counts.
+Other diagnostic scripts can be executed using:
 
-Additional diagnostic scripts should also run from the repository root using `python -m scripts.<script_name_without_py>`.
+```bash
+python -m scripts.<module_name>
+```
 
-## Latest validated development dataset
+These scripts may expect the original development dataset and previously generated model results.
 
-| Metric | Count |
-| --- | ---: |
-| Processed AIS positions | 28,069 |
-| Unique vessels | 474 |
-| Source proximity events | 237 |
-| Collision events evaluated | 115 |
-| Insufficient-data collision events | 122 |
-| High-risk assessed events | 104 |
-| Medium-risk assessed events | 11 |
-| Low-risk assessed events | 0 |
+## NAVA Map Usage
 
-These figures describe the current development data; they are not fixed properties of the application. The Isolation Forest training configuration previously flagged approximately 5% of records as anomalous. This percentage is influenced by the model's contamination setting and **is not a supervised accuracy measure**.
+1. Start the FastAPI backend.
+2. Start the Next.js frontend.
+3. Open the vessel monitoring section.
+4. Select a vessel from the directory or map.
+5. Inspect its recorded position, speed, course, and trajectory.
+6. Review the calculated 5, 10, and 15-minute route forecast.
+7. Review available vessel-specific behaviour events.
 
-## Development and deployment notes
+Recorded routes and predicted routes use different visual styles to help distinguish observations from estimates.
 
-- SQLite is used for local development; a production database configuration, authentication, access controls, logging and deployment security require additional work.
-- The current system performs historical/batch analysis. It does not ingest live maritime AIS streams.
-- The closest-approach calculation uses vessel observations within a one-minute tolerance and should be understood as an approximation, not navigational-grade collision avoidance.
-- No supervised ground-truth performance evaluation has been established for the unsupervised anomaly model.
-- The current Git repository excludes original datasets and saved model artifacts. A new user must provide input data and execute preprocessing/training before dependent dashboards can display results.
-- Verify the full workflow on Windows before describing Windows execution as tested.
+The map depends on external Esri basemap services. Basemap availability is separate from the application's historical vessel dataset.
 
-## Typical workflow
+## Important Limitations
 
-1. Clone the private repository.
-2. Install Python dependencies and frontend packages.
-3. Copy the required CSV datasets into `data/raw/`.
-4. Start FastAPI.
-5. Preprocess data and generate model/assessment results.
-6. Inspect monitoring, anomaly, collision, and alert APIs.
-7. Run the backend test suite and smoke test.
-8. Start Next.js to view the frontend.
+### Historical Data
+
+The system uses historical AIS data. It does not continuously ingest live maritime traffic.
+
+### Unsupervised Anomaly Detection
+
+Isolation Forest identifies statistically unusual observations.
+
+Without independent ground-truth labels, its output cannot be reported as verified fraud, accident, or navigation-violation detection accuracy.
+
+### Collision Risk
+
+Collision-risk calculations use available synchronized observations and relative-motion assumptions.
+
+A high-risk classification indicates that configured screening conditions were met. It does not establish that a collision occurred.
+
+### Trajectory Prediction
+
+Future positions are estimated using constant speed and course.
+
+Turns, acceleration, deceleration, environmental conditions, and navigation decisions can cause actual positions to differ.
+
+### Behaviour Detection
+
+Prolonged stopping requires sufficient consecutive low-speed observations.
+
+Movement deviations are relative to recently observed movement rather than verified planned routes.
+
+### Database and Deployment
+
+SQLite supports local development.
+
+Production deployment, authentication, access controls, secrets management, audit logging, and operational monitoring require additional work.
+
+### Cross-Platform Compatibility
+
+The application is structured to support macOS and Windows.
+
+However, a clean Windows installation and complete clone-to-run test have not yet been confirmed.
+
+Compatibility must be tested before it is presented as a verified result.
+
+## Reproducibility Checklist
+
+- Clone the private repository.
+- Install Python 3.11.
+- Create and activate a virtual environment.
+- Install backend requirements.
+- Install frontend dependencies using `npm ci`.
+- Configure the frontend API URL.
+- Confirm the required historical datasets.
+- Regenerate missing model and assessment results.
+- Start FastAPI and Next.js.
+- Run backend and frontend checks.
+- Test the monitoring, prediction, behaviour, anomaly, collision, and alert endpoints.
+
+The repository is under Git version control. Generated virtual environments, local configuration files, model binaries, and development databases should not be committed.
+
+
+## Academic Use
+
+This project is intended for academic research, demonstration, and educational analysis of maritime movement data.
+
+Its predictions and risk assessments should not be used as a substitute for certified marine navigation or collision-avoidance systems.
