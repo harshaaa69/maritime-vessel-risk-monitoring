@@ -42,3 +42,15 @@ htmlcov/
 
 .vscode/
 .idea/
+
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+.tox/
+.nox/
+
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
