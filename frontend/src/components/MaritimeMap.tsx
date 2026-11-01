@@ -13,6 +13,7 @@ import {
   useMap,
 } from "react-leaflet";
 import {
+  Activity,
   AlertCircle,
   ArrowUpRight,
   Clock3,
@@ -28,9 +29,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  getBehaviorSummary,
+  getVesselBehavior,
   getVesselPositions,
   getVesselPrediction,
   getVesselTrajectory,
+  type BehaviorSummary,
+  type VesselBehavior,
   type VesselPosition,
   type VesselPrediction,
   type VesselTrajectory,
@@ -192,12 +197,23 @@ export default function MaritimeMap() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [trajectory, setTrajectory] = useState<VesselTrajectory | null>(null);
   const [prediction, setPrediction] = useState<VesselPrediction | null>(null);
+  const [behaviorSummary, setBehaviorSummary] =
+    useState<BehaviorSummary | null>(null);
+  const [vesselBehavior, setVesselBehavior] =
+    useState<VesselBehavior | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [forecastLoading, setForecastLoading] = useState(false);
+  const [behaviorLoading, setBehaviorLoading] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [forecastError, setForecastError] = useState<string | null>(null);
+  const [behaviorError, setBehaviorError] = useState<string | null>(null);
+  const [behaviorSummaryError, setBehaviorSummaryError] =
+    useState<string | null>(null);
+
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [showForecast, setShowForecast] = useState(true);
@@ -205,36 +221,44 @@ export default function MaritimeMap() {
   useEffect(() => {
     const controller = new AbortController();
 
-    getVesselPositions(100, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) {
-          return;
-        }
+    Promise.allSettled([
+      getVesselPositions(100, controller.signal),
+      getBehaviorSummary(20, controller.signal),
+    ]).then(([positionsResult, behaviorResult]) => {
+      if (controller.signal.aborted) {
+        return;
+      }
 
+      if (positionsResult.status === "fulfilled") {
         setVessels(
-          result.vessels.filter((vessel) =>
+          positionsResult.value.vessels.filter((vessel) =>
             validPosition(vessel.latitude, vessel.longitude)
           )
         );
         setError(null);
-      })
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-
+      } else {
         setVessels([]);
         setError(
-          caught instanceof Error
-            ? caught.message
+          positionsResult.reason instanceof Error
+            ? positionsResult.reason.message
             : "Unable to load vessel positions."
         );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
+      }
+
+      if (behaviorResult.status === "fulfilled") {
+        setBehaviorSummary(behaviorResult.value);
+        setBehaviorSummaryError(null);
+      } else {
+        setBehaviorSummary(null);
+        setBehaviorSummaryError(
+          behaviorResult.reason instanceof Error
+            ? behaviorResult.reason.message
+            : "Behaviour summary unavailable."
+        );
+      }
+
+      setLoading(false);
+    });
 
     return () => controller.abort();
   }, [refreshKey]);
@@ -247,9 +271,10 @@ export default function MaritimeMap() {
     const controller = new AbortController();
 
     async function fetchDetails(vesselId: number) {
-      const [history, forecast] = await Promise.allSettled([
+      const [history, forecast, behavior] = await Promise.allSettled([
         getVesselTrajectory(vesselId, 200, controller.signal),
         getVesselPrediction(vesselId, 15, 5, controller.signal),
+        getVesselBehavior(vesselId, 100, controller.signal),
       ]);
 
       if (controller.signal.aborted) {
@@ -278,8 +303,20 @@ export default function MaritimeMap() {
         );
       }
 
+      if (behavior.status === "fulfilled") {
+        setVesselBehavior(behavior.value);
+        setBehaviorError(null);
+      } else {
+        setBehaviorError(
+          behavior.reason instanceof Error
+            ? behavior.reason.message
+            : "Behaviour analysis unavailable."
+        );
+      }
+
       setHistoryLoading(false);
       setForecastLoading(false);
+      setBehaviorLoading(false);
     }
 
     void fetchDetails(selectedId);
@@ -345,10 +382,13 @@ export default function MaritimeMap() {
     setSelectedId(vesselId);
     setTrajectory(null);
     setPrediction(null);
+    setVesselBehavior(null);
     setHistoryError(null);
     setForecastError(null);
+    setBehaviorError(null);
     setHistoryLoading(true);
     setForecastLoading(true);
+    setBehaviorLoading(true);
     setShowForecast(true);
   }, []);
 
@@ -356,16 +396,20 @@ export default function MaritimeMap() {
     setSelectedId(null);
     setTrajectory(null);
     setPrediction(null);
+    setVesselBehavior(null);
     setHistoryError(null);
     setForecastError(null);
+    setBehaviorError(null);
     setHistoryLoading(false);
     setForecastLoading(false);
+    setBehaviorLoading(false);
   };
 
   const refresh = () => {
     clearSelection();
     setLoading(true);
     setError(null);
+    setBehaviorSummaryError(null);
     setRefreshKey((key) => key + 1);
   };
 
@@ -478,6 +522,55 @@ export default function MaritimeMap() {
           <div className="nava-directory-bottom">
             <span className="nava-status-dot" />
             {loading ? "LOADING DATA" : `${vessels.length} POSITIONS SHOWN`}
+          </div>
+
+          <div
+            style={{
+              padding: "14px 16px",
+              borderTop: "1px solid rgba(255,255,255,0.1)",
+            }}
+          >
+            <div
+              className="nava-panel-heading"
+              style={{ marginBottom: 12 }}
+            >
+              <span>BEHAVIOUR ANALYSIS</span>
+              <Activity size={14} />
+            </div>
+
+            {loading ? (
+              <p className="nava-list-message">
+                Loading analysis...
+              </p>
+            ) : behaviorSummaryError ? (
+              <p className="nava-inspector-error" role="alert">
+                {behaviorSummaryError}
+              </p>
+            ) : behaviorSummary ? (
+              <>
+                <div className="nava-data-row">
+                  <span>Movement deviations</span>
+                  <strong>
+                    {behaviorSummary.movement_deviation_events}
+                  </strong>
+                </div>
+
+                <div className="nava-data-row">
+                  <span>Qualifying stops</span>
+                  <strong>
+                    {behaviorSummary.prolonged_stop_events}
+                  </strong>
+                </div>
+
+                <p
+                  className="nava-prediction-description"
+                  style={{ marginTop: 10, fontSize: 11 }}
+                >
+                  Historical dataset totals. Deviations are
+                  relative to recent observed movement.
+                </p>
+              </>
+            ) : null}
           </div>
         </aside>
 
@@ -700,10 +793,7 @@ export default function MaritimeMap() {
                     Loading historical route...
                   </p>
                 ) : historyError ? (
-                  <p
-                    role="alert"
-                    className="nava-inspector-error"
-                  >
+                  <p role="alert" className="nava-inspector-error">
                     {historyError}
                   </p>
                 ) : trajectory ? (
@@ -711,6 +801,125 @@ export default function MaritimeMap() {
                     <span>Recorded positions</span>
                     <strong>{trajectory.total_positions}</strong>
                   </div>
+                ) : null}
+              </div>
+
+              <div className="nava-inspector-group">
+                <span className="nava-group-title">
+                  <Activity size={14} />
+                  BEHAVIOUR ANALYSIS
+                </span>
+
+                {behaviorLoading ? (
+                  <p className="nava-inspector-message">
+                    Checking historical behaviour...
+                  </p>
+                ) : behaviorError ? (
+                  <p role="alert" className="nava-inspector-error">
+                    {behaviorError}
+                  </p>
+                ) : vesselBehavior ? (
+                  <>
+                    <div className="nava-data-row">
+                      <span>Movement deviations</span>
+                      <strong>
+                        {vesselBehavior.movement_deviation_events}
+                      </strong>
+                    </div>
+
+                    <div className="nava-data-row">
+                      <span>Qualifying stops</span>
+                      <strong>
+                        {vesselBehavior.prolonged_stop_events}
+                      </strong>
+                    </div>
+
+                    {vesselBehavior.deviation_events.length > 0 ? (
+                      <div className="nava-forecast-list">
+                        {vesselBehavior.deviation_events.map(
+                          (event, index) => (
+                            <div
+                              className="nava-forecast-row"
+                              key={`${event.timestamp}-${index}`}
+                              style={{
+                                display: "block",
+                                padding: "12px 0",
+                              }}
+                            >
+                              <div
+                                className="nava-forecast-time"
+                                style={{ marginBottom: 7 }}
+                              >
+                                <Clock3 size={13} />
+                                {formatDate(event.timestamp)}
+                              </div>
+
+                              <div className="nava-data-row">
+                                <span>Bearing change</span>
+                                <strong>
+                                  {event.bearing_change_degrees.toFixed(2)}°
+                                </strong>
+                              </div>
+
+                              <div className="nava-data-row">
+                                <span>Cross-track distance</span>
+                                <strong>
+                                  {event.cross_track_distance_km.toFixed(3)} km
+                                </strong>
+                              </div>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p
+                        className="nava-prediction-description"
+                        style={{ marginTop: 10 }}
+                      >
+                        No qualifying movement deviation events
+                        detected for this vessel.
+                      </p>
+                    )}
+
+                    {vesselBehavior.stop_events.length > 0 && (
+                      <div className="nava-forecast-list">
+                        {vesselBehavior.stop_events.map(
+                          (event, index) => (
+                            <div
+                              key={`${event.start_time}-${index}`}
+                              className="nava-forecast-row"
+                              style={{
+                                display: "block",
+                                padding: "12px 0",
+                              }}
+                            >
+                              <div className="nava-forecast-time">
+                                <Clock3 size={13} />
+                                {formatDate(event.start_time)}
+                              </div>
+
+                              <div className="nava-data-row">
+                                <span>Observed low-speed duration</span>
+                                <strong>
+                                  {event.observed_duration_minutes.toFixed(1)} min
+                                </strong>
+                              </div>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    <p
+                      className="nava-prediction-description"
+                      style={{ marginTop: 10, fontSize: 11 }}
+                    >
+                      Deviations are measured against recent
+                      observed movement, not a planned route.
+                      A zero stop count does not prove the
+                      vessel never stopped.
+                    </p>
+                  </>
                 ) : null}
               </div>
 
@@ -743,10 +952,7 @@ export default function MaritimeMap() {
                     Calculating prediction...
                   </p>
                 ) : forecastError ? (
-                  <p
-                    role="alert"
-                    className="nava-inspector-error"
-                  >
+                  <p role="alert" className="nava-inspector-error">
                     {forecastError}
                   </p>
                 ) : prediction ? (

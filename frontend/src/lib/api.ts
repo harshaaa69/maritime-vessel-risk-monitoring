@@ -149,6 +149,57 @@ export interface AlertSummary {
   source_status: AlertSourceStatus;
 }
 
+export interface ProlongedStopEvent {
+  vessel_id: number;
+  start_time: string;
+  end_time: string;
+  observed_duration_minutes: number;
+  observation_count: number;
+  maximum_speed_knots: number;
+  cumulative_movement_km: number;
+}
+
+export interface MovementDeviationEvent {
+  vessel_id: number;
+  timestamp: string;
+  latitude: number;
+  longitude: number;
+  bearing_change_degrees: number;
+  cross_track_distance_km: number;
+  reference: string;
+}
+
+export interface BehaviorInterpretation {
+  prolonged_stopping: string;
+  movement_deviation: string;
+  low_speed: string;
+}
+
+export interface BehaviorSummary {
+  input_records: number;
+  valid_records: number;
+  unique_vessels: number;
+  prolonged_stop_events: number;
+  movement_deviation_events: number;
+  stopping_threshold_knots: number;
+  minimum_stop_minutes: number;
+  maximum_observation_gap_minutes: number;
+  stop_events: ProlongedStopEvent[];
+  deviation_events: MovementDeviationEvent[];
+  interpretation: BehaviorInterpretation;
+  data_source: string;
+}
+
+export interface VesselBehavior {
+  vessel_id: number;
+  prolonged_stop_events: number;
+  movement_deviation_events: number;
+  stop_events: ProlongedStopEvent[];
+  deviation_events: MovementDeviationEvent[];
+  message?: string;
+  data_source: string;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -229,6 +280,16 @@ function validateLimit(
   return limit;
 }
 
+function validateVesselId(vesselId: number): number {
+  if (!Number.isSafeInteger(vesselId) || vesselId < 1) {
+    throw new RangeError(
+      "Vessel ID must be a positive integer."
+    );
+  }
+
+  return vesselId;
+}
+
 export function getMonitoringSummary(
   signal?: AbortSignal
 ): Promise<MonitoringSummary> {
@@ -255,11 +316,7 @@ export function getVesselTrajectory(
   limit = 500,
   signal?: AbortSignal
 ): Promise<VesselTrajectory> {
-  if (!Number.isSafeInteger(vesselId) || vesselId < 1) {
-    throw new RangeError(
-      "Vessel ID must be a positive integer."
-    );
-  }
+  validateVesselId(vesselId);
 
   const validatedLimit = validateLimit(limit, 1000);
 
@@ -275,11 +332,7 @@ export function getVesselPrediction(
   stepMinutes = 5,
   signal?: AbortSignal
 ): Promise<VesselPrediction> {
-  if (!Number.isSafeInteger(vesselId) || vesselId < 1) {
-    throw new RangeError(
-      "Vessel ID must be a positive integer."
-    );
-  }
+  validateVesselId(vesselId);
 
   if (
     !Number.isInteger(horizonMinutes) ||
@@ -335,6 +388,33 @@ export function getAlertSummary(
 ): Promise<AlertSummary> {
   return request<AlertSummary>(
     "/alerts/summary",
+    signal
+  );
+}
+
+export function getBehaviorSummary(
+  limit = 20,
+  signal?: AbortSignal
+): Promise<BehaviorSummary> {
+  const validatedLimit = validateLimit(limit, 200);
+
+  return request<BehaviorSummary>(
+    `/behavior/summary?limit=${validatedLimit}`,
+    signal
+  );
+}
+
+export function getVesselBehavior(
+  vesselId: number,
+  limit = 100,
+  signal?: AbortSignal
+): Promise<VesselBehavior> {
+  validateVesselId(vesselId);
+
+  const validatedLimit = validateLimit(limit, 1000);
+
+  return request<VesselBehavior>(
+    `/behavior/vessels/${vesselId}?limit=${validatedLimit}`,
     signal
   );
 }

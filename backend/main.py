@@ -7,6 +7,7 @@ from backend.routes import (
     alerts,
     analytics,
     anomalies,
+    behavior,
     collisions,
     datasets,
     health,
@@ -61,6 +62,10 @@ app.include_router(
 
 app.include_router(
     anomalies.router
+)
+
+app.include_router(
+    behavior.router
 )
 
 app.include_router(
