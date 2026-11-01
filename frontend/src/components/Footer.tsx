@@ -226,21 +226,11 @@ export default function Footer() {
           </p>
         </div>
 
-        <div className="relative flex items-end justify-between overflow-hidden pt-10 pb-5">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none select-none text-[clamp(110px,23vw,390px)] leading-[0.8] font-semibold tracking-[-0.11em] text-[#a6e5db]/[0.065]"
-            style={{
-              fontFamily: "var(--font-manrope), sans-serif",
-            }}
-          >
-            NAVA
-          </span>
-
+        <div className="flex justify-end py-5">
           <a
             href="#home"
             aria-label="Back to top"
-            className="mb-5 flex h-12 w-12 shrink-0 items-center justify-center border border-white/20 text-[#a6e5db] transition-all duration-300 hover:-translate-y-1 hover:border-[#a6e5db]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center border border-white/20 text-[#a6e5db] transition-all duration-300 hover:-translate-y-1 hover:border-[#a6e5db]"
           >
             <ArrowUp size={19} strokeWidth={1.5} />
           </a>
