@@ -11,6 +11,7 @@ from backend.routes import (
     datasets,
     health,
     monitoring,
+    predictions,
     vessels
 )
 
@@ -72,6 +73,10 @@ app.include_router(
 
 app.include_router(
     alerts.router
+)
+
+app.include_router(
+    predictions.router
 )
 
 

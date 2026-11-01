@@ -15,7 +15,7 @@ import L from "leaflet";
 import {
   AlertCircle,
   ArrowUpRight,
-  Compass,
+  Clock3,
   MapPin,
   Navigation2,
   RefreshCw,
@@ -25,75 +25,41 @@ import {
 } from "lucide-react";
 import {
   getVesselPositions,
+  getVesselPrediction,
   getVesselTrajectory,
   type VesselPosition,
+  type VesselPrediction,
   type VesselTrajectory,
 } from "@/lib/api";
 import "leaflet/dist/leaflet.css";
 
-const DEFAULT_CENTER: [number, number] = [37.0, 24.0];
+const DEFAULT_CENTER: [number, number] = [37, 24];
 const DEFAULT_ZOOM = 7;
 
-const vesselIcon = L.divIcon({
-  className: "nava-vessel-marker",
-  html: `
-    <div style="
-      width:24px;
-      height:24px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      border:1px solid rgba(166,229,219,0.6);
-      border-radius:50%;
-      background:#0b2630;
-      box-shadow:0 0 14px rgba(166,229,219,0.22);
-    ">
-      <div style="
-        width:7px;
-        height:7px;
-        background:#a6e5db;
-        transform:rotate(45deg);
-      "></div>
-    </div>
-  `,
-  iconSize: [24, 24],
-  iconAnchor: [12, 12],
-});
+function createVesselIcon(selected: boolean) {
+  const size = selected ? 34 : 24;
 
-const selectedIcon = L.divIcon({
-  className: "nava-selected-marker",
-  html: `
-    <div style="
-      width:34px;
-      height:34px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      border:2px solid #a6e5db;
-      border-radius:50%;
-      background:#103640;
-      box-shadow:0 0 0 8px rgba(166,229,219,0.12);
-    ">
-      <div style="
-        width:10px;
-        height:10px;
-        background:#e5fff7;
-        transform:rotate(45deg);
-      "></div>
-    </div>
-  `,
-  iconSize: [24, 24],
-  iconAnchor: [12, 12],
-});
+  return L.divIcon({
+    className: "nava-vessel-marker",
+    html: `<div style="width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;border:${selected ? 2 : 1}px solid #a6e5db;border-radius:50%;background:#102b35;box-shadow:0 0 0 ${selected ? 7 : 0}px rgba(166,229,219,0.12)">
+      <div style="height:${selected ? 10 : 7}px;width:${selected ? 10 : 7}px;background:#a6e5db;transform:rotate(45deg)"></div>
+    </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
 
-function validCoordinate(latitude: number, longitude: number) {
+const vesselIcon = createVesselIcon(false);
+const selectedIcon = createVesselIcon(true);
+
+function validCoordinate(lat: number, lon: number) {
   return (
-    Number.isFinite(latitude) &&
-    Number.isFinite(longitude) &&
-    latitude >= -90 &&
-    latitude <= 90 &&
-    longitude >= -180 &&
-    longitude <= 180
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lon >= -180 &&
+    lon <= 180
   );
 }
 
@@ -117,50 +83,35 @@ function formatTimestamp(timestamp: string) {
   );
 }
 
-function MapFocus({
-  vessel,
-}: {
-  vessel: VesselPosition | null;
-}) {
+function MapFocus({ vessel }: { vessel: VesselPosition | null }) {
   const map = useMap();
 
   useEffect(() => {
-    if (!vessel) {
-      return;
+    if (vessel) {
+      map.flyTo(
+        [vessel.latitude, vessel.longitude],
+        Math.max(map.getZoom(), 9),
+        { duration: 1 }
+      );
     }
-
-    map.flyTo(
-      [vessel.latitude, vessel.longitude],
-      Math.max(map.getZoom(), 9),
-      { duration: 1.1 }
-    );
   }, [map, vessel]);
 
   return null;
 }
 
-function MapBounds({
-  vessels,
-}: {
-  vessels: VesselPosition[];
-}) {
+function MapBounds({ vessels }: { vessels: VesselPosition[] }) {
   const map = useMap();
 
   useEffect(() => {
-    if (vessels.length === 0) {
-      return;
-    }
+    if (vessels.length === 0) return;
 
     const bounds = L.latLngBounds(
-      vessels.map((vessel) => [
-        vessel.latitude,
-        vessel.longitude,
-      ])
+      vessels.map((vessel) => [vessel.latitude, vessel.longitude])
     );
 
     if (bounds.isValid()) {
       map.fitBounds(bounds, {
-        padding: [45, 45],
+        padding: [40, 40],
         maxZoom: 9,
         animate: false,
       });
@@ -173,139 +124,147 @@ function MapBounds({
 export default function MaritimeMap() {
   const [vessels, setVessels] = useState<VesselPosition[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [trajectory, setTrajectory] = useState<VesselTrajectory | null>(
-    null
-  );
+  const [trajectory, setTrajectory] = useState<VesselTrajectory | null>(null);
+  const [prediction, setPrediction] = useState<VesselPrediction | null>(null);
   const [loading, setLoading] = useState(true);
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
+  const [predictionLoading, setPredictionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [trajectoryError, setTrajectoryError] = useState<string | null>(
-    null
-  );
+  const [trajectoryError, setTrajectoryError] = useState<string | null>(null);
+  const [predictionError, setPredictionError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState("");
+  const [showPrediction, setShowPrediction] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadVessels() {
       try {
-        const response = await getVesselPositions(
-          100,
-          controller.signal
-        );
+        const result = await getVesselPositions(100, controller.signal);
 
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setVessels(
-          response.vessels.filter((vessel) =>
-            validCoordinate(vessel.latitude, vessel.longitude)
-          )
-        );
-        setError(null);
-      } catch (caught) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Unable to retrieve vessel positions."
-        );
-        setVessels([]);
-      } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          setVessels(
+            result.vessels.filter((vessel) =>
+              validCoordinate(vessel.latitude, vessel.longitude)
+            )
+          );
+          setError(null);
         }
+      } catch (caught) {
+        if (!controller.signal.aborted) {
+          setVessels([]);
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : "Unable to retrieve vessel positions."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     void loadVessels();
-
     return () => controller.abort();
   }, [refreshKey]);
 
   useEffect(() => {
-    if (selectedId === null) {
-      return;
-    }
+    if (selectedId === null) return;
 
     const controller = new AbortController();
 
-    async function loadTrajectory() {
-      try {
-        const result = await getVesselTrajectory(
-          selectedId as number,
-          200,
-          controller.signal
-        );
+    async function loadDetails() {
+      const [history, forecast] = await Promise.allSettled([
+        getVesselTrajectory(selectedId as number, 200, controller.signal),
+        getVesselPrediction(selectedId as number, 15, 5, controller.signal),
+      ]);
 
-        if (!controller.signal.aborted) {
-          setTrajectory(result);
-        }
-      } catch (caught) {
-        if (!controller.signal.aborted) {
-          setTrajectoryError(
-            caught instanceof Error
-              ? caught.message
-              : "Unable to retrieve vessel trajectory."
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setTrajectoryLoading(false);
-        }
+      if (controller.signal.aborted) return;
+
+      if (history.status === "fulfilled") {
+        setTrajectory(history.value);
+        setTrajectoryError(null);
+      } else {
+        setTrajectoryError(
+          history.reason instanceof Error
+            ? history.reason.message
+            : "Unable to retrieve vessel trajectory."
+        );
       }
+
+      if (forecast.status === "fulfilled") {
+        setPrediction(forecast.value);
+        setPredictionError(null);
+      } else {
+        setPredictionError(
+          forecast.reason instanceof Error
+            ? forecast.reason.message
+            : "Unable to retrieve vessel prediction."
+        );
+      }
+
+      setTrajectoryLoading(false);
+      setPredictionLoading(false);
     }
 
-    void loadTrajectory();
+    void loadDetails();
 
     return () => controller.abort();
   }, [selectedId]);
 
   const selectedVessel = useMemo(
-    () =>
-      vessels.find((vessel) => vessel.vessel_id === selectedId) ??
-      null,
+    () => vessels.find((v) => v.vessel_id === selectedId) ?? null,
     [vessels, selectedId]
   );
 
   const filteredVessels = useMemo(
     () =>
-      vessels.filter((vessel) =>
-        String(vessel.vessel_id).includes(search.trim())
+      vessels.filter((v) =>
+        String(v.vessel_id).includes(search.trim())
       ),
     [vessels, search]
   );
 
-  const trajectoryCoordinates = useMemo(
+  const historicalCoordinates = useMemo(
     () =>
       (trajectory?.trajectory ?? [])
-        .filter((point) =>
-          validCoordinate(point.latitude, point.longitude)
-        )
-        .map(
-          (point): [number, number] => [
-            point.latitude,
-            point.longitude,
-          ]
-        ),
+        .filter((p) => validCoordinate(p.latitude, p.longitude))
+        .map((p): [number, number] => [p.latitude, p.longitude]),
     [trajectory]
   );
 
+  const forecastCoordinates = useMemo(() => {
+    if (!prediction) return [];
+
+    const coordinates: [number, number][] = [
+      [
+        prediction.reference_position.latitude,
+        prediction.reference_position.longitude,
+      ],
+    ];
+
+    for (const point of prediction.predictions) {
+      if (validCoordinate(point.latitude, point.longitude)) {
+        coordinates.push([point.latitude, point.longitude]);
+      }
+    }
+
+    return coordinates;
+  }, [prediction]);
+
   const selectVessel = useCallback(
     (vesselId: number) => {
-      if (vesselId === selectedId) {
-        return;
-      }
+      if (selectedId === vesselId) return;
 
-      setTrajectory(null);
-      setTrajectoryError(null);
-      setTrajectoryLoading(true);
       setSelectedId(vesselId);
+      setTrajectory(null);
+      setPrediction(null);
+      setTrajectoryError(null);
+      setPredictionError(null);
+      setTrajectoryLoading(true);
+      setPredictionLoading(true);
+      setShowPrediction(true);
     },
     [selectedId]
   );
@@ -313,8 +272,11 @@ export default function MaritimeMap() {
   const clearSelection = () => {
     setSelectedId(null);
     setTrajectory(null);
+    setPrediction(null);
     setTrajectoryError(null);
+    setPredictionError(null);
     setTrajectoryLoading(false);
+    setPredictionLoading(false);
   };
 
   const refresh = () => {
@@ -326,7 +288,7 @@ export default function MaritimeMap() {
 
   return (
     <section
-      aria-label="Interactive vessel monitoring map"
+      aria-label="Interactive historical vessel monitoring and forecasting"
       className="border-t border-white/10 bg-[#071015] py-20"
     >
       <div className="container">
@@ -335,14 +297,12 @@ export default function MaritimeMap() {
             <span className="section-label">
               Vessel exploration / Historical AIS
             </span>
-
             <h3 className="mt-5 text-[clamp(30px,4vw,55px)] font-medium tracking-[-0.06em]">
               Explore the fleet.
             </h3>
-
-            <p className="mt-3 text-sm leading-7 text-[#91a8af]">
-              Select a vessel to inspect its latest recorded position
-              and historical route.
+            <p className="mt-3 max-w-[680px] text-sm leading-7 text-[#91a8af]">
+              Inspect recorded vessel movements and explore short-term
+              position forecasts based on the last available AIS observation.
             </p>
           </div>
 
@@ -364,16 +324,14 @@ export default function MaritimeMap() {
                 <span className="text-xs font-semibold tracking-[0.12em] uppercase">
                   Vessel directory
                 </span>
-
                 <span className="text-xs text-[#a6e5db]">
                   {vessels.length}
                 </span>
               </div>
 
               <label htmlFor="vessel-search" className="sr-only">
-                Search by vessel ID
+                Search vessel ID
               </label>
-
               <input
                 id="vessel-search"
                 value={search}
@@ -386,15 +344,15 @@ export default function MaritimeMap() {
             <div className="overflow-y-auto p-2">
               {loading && (
                 <p className="p-5 text-sm text-[#9bb0b6]">
-                  Loading recorded positions...
+                  Loading vessel positions...
                 </p>
               )}
 
               {!loading && error && (
-                <div className="flex items-start gap-3 p-4 text-sm leading-6 text-[#e5aaa5]">
+                <p role="alert" className="flex gap-3 p-4 text-sm leading-6 text-[#e5aaa5]">
                   <AlertCircle size={18} className="shrink-0" />
-                  <span>{error}</span>
-                </div>
+                  {error}
+                </p>
               )}
 
               {!loading && !error && filteredVessels.length === 0 && (
@@ -404,39 +362,29 @@ export default function MaritimeMap() {
               )}
 
               {!loading &&
-                filteredVessels.map((vessel) => {
-                  const active = vessel.vessel_id === selectedId;
-
-                  return (
-                    <button
-                      key={vessel.vessel_id}
-                      type="button"
-                      onClick={() => selectVessel(vessel.vessel_id)}
-                      className={`mb-1 flex w-full items-center gap-3 p-4 text-left transition-colors ${
-                        active
-                          ? "bg-[#a6e5db]/10 text-[#e3fff7]"
-                          : "text-[#a9bfc4] hover:bg-white/[0.05]"
-                      }`}
-                    >
-                      <Ship
-                        size={18}
-                        strokeWidth={1.5}
-                        className={active ? "text-[#a6e5db]" : ""}
-                      />
-
-                      <span className="flex-1">
-                        <span className="block text-sm font-medium">
-                          Vessel {vessel.vessel_id}
-                        </span>
-                        <span className="mt-1 block text-[11px] text-[#81979f]">
-                          {vessel.speed} knots
-                        </span>
+                filteredVessels.map((vessel) => (
+                  <button
+                    key={vessel.vessel_id}
+                    type="button"
+                    onClick={() => selectVessel(vessel.vessel_id)}
+                    className={`mb-1 flex w-full items-center gap-3 p-4 text-left transition-colors ${
+                      selectedId === vessel.vessel_id
+                        ? "bg-[#a6e5db]/10 text-[#e3fff7]"
+                        : "text-[#a9bfc4] hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    <Ship size={18} strokeWidth={1.5} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">
+                        Vessel {vessel.vessel_id}
                       </span>
-
-                      <ArrowUpRight size={15} />
-                    </button>
-                  );
-                })}
+                      <span className="mt-1 block text-[11px] text-[#81979f]">
+                        {vessel.speed} knots
+                      </span>
+                    </span>
+                    <ArrowUpRight size={15} />
+                  </button>
+                ))}
             </div>
           </aside>
 
@@ -463,7 +411,7 @@ export default function MaritimeMap() {
                   key={vessel.vessel_id}
                   position={[vessel.latitude, vessel.longitude]}
                   icon={
-                    vessel.vessel_id === selectedId
+                    selectedId === vessel.vessel_id
                       ? selectedIcon
                       : vesselIcon
                   }
@@ -471,15 +419,13 @@ export default function MaritimeMap() {
                     click: () => selectVessel(vessel.vessel_id),
                   }}
                 >
-                  <Tooltip>
-                    Vessel {vessel.vessel_id}
-                  </Tooltip>
+                  <Tooltip>Vessel {vessel.vessel_id}</Tooltip>
                 </Marker>
               ))}
 
-              {trajectoryCoordinates.length > 1 && (
+              {historicalCoordinates.length > 1 && (
                 <Polyline
-                  positions={trajectoryCoordinates}
+                  positions={historicalCoordinates}
                   pathOptions={{
                     color: "#a6e5db",
                     weight: 3,
@@ -488,9 +434,9 @@ export default function MaritimeMap() {
                 />
               )}
 
-              {trajectoryCoordinates.length > 0 && (
+              {historicalCoordinates.length > 0 && (
                 <CircleMarker
-                  center={trajectoryCoordinates[0]}
+                  center={historicalCoordinates[0]}
                   radius={5}
                   pathOptions={{
                     color: "#ffffff",
@@ -499,41 +445,71 @@ export default function MaritimeMap() {
                     weight: 2,
                   }}
                 >
-                  <Tooltip>Trajectory start</Tooltip>
+                  <Tooltip>Historical trajectory start</Tooltip>
                 </CircleMarker>
               )}
+
+              {showPrediction && forecastCoordinates.length > 1 && (
+                <Polyline
+                  positions={forecastCoordinates}
+                  pathOptions={{
+                    color: "#f5bd73",
+                    weight: 3,
+                    opacity: 0.95,
+                    dashArray: "9 8",
+                  }}
+                />
+              )}
+
+              {showPrediction &&
+                prediction?.predictions.map((point) => (
+                  <CircleMarker
+                    key={point.minutes_ahead}
+                    center={[point.latitude, point.longitude]}
+                    radius={6}
+                    pathOptions={{
+                      color: "#fff0d8",
+                      fillColor: "#f5bd73",
+                      fillOpacity: 1,
+                      weight: 2,
+                    }}
+                  >
+                    <Tooltip>
+                      +{point.minutes_ahead} min predicted position
+                    </Tooltip>
+                  </CircleMarker>
+                ))}
             </MapContainer>
 
             <div className="pointer-events-none absolute top-5 left-5 z-[400] border border-white/15 bg-[#071015]/90 px-4 py-3 backdrop-blur-md">
-              <span className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.12em] text-[#a6e5db] uppercase">
+              <p className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.12em] text-[#a6e5db] uppercase">
                 <MapPin size={14} />
-                Historical vessel positions
-              </span>
+                Historical AIS chart
+              </p>
             </div>
 
-            <div className="pointer-events-none absolute bottom-8 left-5 z-[400] border border-white/15 bg-[#071015]/90 px-4 py-3 backdrop-blur-md">
-              <p className="text-[10px] tracking-[0.12em] text-[#b0c3c5] uppercase">
-                Showing up to 100 vessel positions
-              </p>
+            <div className="pointer-events-none absolute bottom-5 left-5 z-[400] flex flex-col gap-2 border border-white/15 bg-[#071015]/90 px-4 py-3 backdrop-blur-md">
+              <span className="flex items-center gap-2 text-[11px] text-[#c5d6d4]">
+                <span className="h-[3px] w-7 bg-[#a6e5db]" />
+                Recorded trajectory
+              </span>
+              <span className="flex items-center gap-2 text-[11px] text-[#c5d6d4]">
+                <span className="w-7 border-t-[3px] border-dashed border-[#f5bd73]" />
+                Predicted trajectory
+              </span>
             </div>
           </div>
 
-          <aside className="border-t border-white/10 bg-[#0d1a21] p-6 lg:border-t-0 lg:border-l">
+          <aside className="max-h-[650px] overflow-y-auto border-t border-white/10 bg-[#0d1a21] p-6 lg:border-t-0 lg:border-l">
             {!selectedVessel ? (
               <div className="flex h-full min-h-[280px] flex-col justify-center">
-                <Navigation2
-                  size={33}
-                  strokeWidth={1.2}
-                  className="text-[#a6e5db]"
-                />
-
+                <Navigation2 size={33} strokeWidth={1.2} className="text-[#a6e5db]" />
                 <h4 className="mt-7 text-2xl font-medium tracking-[-0.04em]">
                   Select a vessel
                 </h4>
-
                 <p className="mt-4 text-sm leading-7 text-[#91a8af]">
-                  Choose a marker or vessel ID to inspect its
-                  recorded navigation data and route.
+                  Choose a vessel to inspect recorded movement and
+                  forecast its next positions.
                 </p>
               </div>
             ) : (
@@ -543,23 +519,21 @@ export default function MaritimeMap() {
                     <span className="text-[10px] font-semibold tracking-[0.14em] text-[#a6e5db] uppercase">
                       Selected vessel
                     </span>
-
                     <h4 className="mt-3 text-3xl font-medium tracking-[-0.05em]">
                       {selectedVessel.vessel_id}
                     </h4>
                   </div>
-
                   <button
                     type="button"
                     onClick={clearSelection}
                     aria-label="Close vessel details"
-                    className="border border-white/15 p-2 text-[#a9bbc0] transition-colors hover:text-white"
+                    className="border border-white/15 p-2 text-[#a9bbc0] hover:text-white"
                   >
                     <X size={18} />
                   </button>
                 </div>
 
-                <div className="mt-9 space-y-5 border-t border-white/10 pt-6">
+                <div className="mt-8 space-y-4 border-t border-white/10 pt-6">
                   {[
                     ["Speed", `${selectedVessel.speed} knots`],
                     ["Course", `${selectedVessel.course}°`],
@@ -569,85 +543,106 @@ export default function MaritimeMap() {
                         ? "Unavailable"
                         : `${selectedVessel.heading}°`,
                     ],
-                    [
-                      "Latitude",
-                      selectedVessel.latitude.toFixed(5),
-                    ],
-                    [
-                      "Longitude",
-                      selectedVessel.longitude.toFixed(5),
-                    ],
+                    ["Latitude", selectedVessel.latitude.toFixed(5)],
+                    ["Longitude", selectedVessel.longitude.toFixed(5)],
                   ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex justify-between gap-3 text-sm"
-                    >
-                      <span className="text-[#8ea5ac]">
-                        {label}
-                      </span>
-
-                      <span className="text-right text-[#e7f2ef]">
-                        {value}
-                      </span>
+                    <div key={label} className="flex justify-between gap-3 text-sm">
+                      <span className="text-[#8ea5ac]">{label}</span>
+                      <span className="text-right text-[#e7f2ef]">{value}</span>
                     </div>
                   ))}
                 </div>
 
                 <div className="mt-8 border-t border-white/10 pt-6">
-                  <div className="flex items-center gap-2 text-[#a6e5db]">
+                  <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.1em] text-[#a6e5db] uppercase">
                     <Route size={17} />
-                    <span className="text-[11px] font-semibold tracking-[0.1em] uppercase">
-                      Movement history
-                    </span>
-                  </div>
+                    Movement history
+                  </p>
 
                   {trajectoryLoading ? (
-                    <p className="mt-5 text-sm text-[#9cb1b7]">
-                      Loading trajectory...
+                    <p className="mt-4 text-sm text-[#9cb1b7]">
+                      Loading recorded trajectory...
                     </p>
                   ) : trajectoryError ? (
-                    <p className="mt-5 text-sm leading-6 text-[#e5aaa5]">
+                    <p role="alert" className="mt-4 text-sm text-[#e5aaa5]">
                       {trajectoryError}
                     </p>
                   ) : trajectory ? (
-                    <div className="mt-5 space-y-3 text-sm">
-                      <div className="flex justify-between gap-3">
-                        <span className="text-[#8ea5ac]">
-                          Positions
-                        </span>
-                        <span>{trajectory.total_positions}</span>
-                      </div>
-
-                      <div className="flex justify-between gap-3">
-                        <span className="text-[#8ea5ac]">
-                          Average speed
-                        </span>
-                        <span>
-                          {trajectory.average_speed} knots
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between gap-3">
-                        <span className="text-[#8ea5ac]">
-                          Maximum speed
-                        </span>
-                        <span>
-                          {trajectory.maximum_speed} knots
-                        </span>
-                      </div>
+                    <div className="mt-4 space-y-3 text-sm text-[#c7d5d5]">
+                      <p>{trajectory.total_positions} recorded positions</p>
+                      <p>Average speed: {trajectory.average_speed} knots</p>
+                      <p>Maximum speed: {trajectory.maximum_speed} knots</p>
                     </div>
                   ) : null}
                 </div>
 
                 <div className="mt-8 border-t border-white/10 pt-6">
-                  <div className="flex items-center gap-2 text-[#a6e5db]">
-                    <Compass size={16} />
-                    <span className="text-[10px] font-semibold tracking-[0.12em] uppercase">
-                      Last recorded observation
-                    </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.1em] text-[#f5bd73] uppercase">
+                      <Navigation2 size={16} />
+                      Route forecast
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPrediction((value) => !value)}
+                      aria-pressed={showPrediction}
+                      className="text-[11px] text-[#d0dcdc] underline underline-offset-4"
+                    >
+                      {showPrediction ? "Hide" : "Show"}
+                    </button>
                   </div>
 
-                  <p className="mt-4 text-xs leading-6 text-[#aebfc3]">
+                  {predictionLoading ? (
+                    <p className="mt-5 text-sm text-[#9cb1b7]">
+                      Calculating forecast...
+                    </p>
+                  ) : predictionError ? (
+                    <p role="alert" className="mt-5 text-sm leading-6 text-[#e5aaa5]">
+                      {predictionError}
+                    </p>
+                  ) : prediction ? (
+                    <>
+                      <p className="mt-4 text-[12px] leading-6 text-[#a6b9bb]">
+                        Constant-velocity baseline / {prediction.horizon_minutes}
+                        -minute horizon
+                      </p>
+
+                      <div className="mt-5 space-y-4">
+                        {prediction.predictions.map((point) => (
+                          <div
+                            key={point.minutes_ahead}
+                            className="border-t border-white/10 pt-4"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-[13px] font-medium text-[#f5bd73]">
+                                +{point.minutes_ahead} min
+                              </span>
+                              <span className="text-[10px] text-[#9aaeb4]">
+                                Forecast
+                              </span>
+                            </div>
+
+                            <p className="mt-2 text-[11px] leading-5 text-[#c0d0d0]">
+                              {point.latitude.toFixed(5)},{" "}
+                              {point.longitude.toFixed(5)}
+                            </p>
+                            <p className="mt-1 text-[10px] leading-5 text-[#849da3]">
+                              {formatTimestamp(point.timestamp)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="mt-8 border-t border-white/10 pt-6">
+                  <p className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.12em] text-[#a6e5db] uppercase">
+                    <Clock3 size={15} />
+                    Last recorded observation
+                  </p>
+                  <p className="mt-3 text-xs leading-6 text-[#aebfc3]">
                     {formatTimestamp(selectedVessel.timestamp)}
                   </p>
                 </div>
@@ -657,9 +652,11 @@ export default function MaritimeMap() {
         </div>
 
         <p className="mt-6 text-[12px] leading-7 text-[#829aa1]">
-          Positions and trajectories come from the historical AIS
-          dataset. Map locations are not live tracking signals.
-          Basemap tiles require an internet connection.
+          Solid sea-green lines represent historical AIS observations.
+          Dashed amber lines represent calculated future positions, not
+          observed vessel movements. This is an academic forecasting
+          demonstration and must not be used for navigation or collision
+          avoidance. Basemap tiles require internet access.
         </p>
       </div>
     </section>

@@ -46,6 +46,42 @@ export interface VesselTrajectory {
   trajectory: TrajectoryPoint[];
 }
 
+export interface PredictedPosition {
+  minutes_ahead: number;
+  timestamp: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface PredictionReferenceObservation {
+  latitude: number;
+  longitude: number;
+  speed: number;
+  course: number;
+  heading: number | null;
+  timestamp: string;
+}
+
+export interface VesselPrediction {
+  vessel_id: number;
+  method: string;
+  reference_timestamp: string;
+  reference_position: {
+    latitude: number;
+    longitude: number;
+  };
+  speed_knots: number;
+  course_degrees: number;
+  horizon_minutes: number;
+  step_minutes: number;
+  predictions: PredictedPosition[];
+  source: string;
+  prediction_type: string;
+  historical_positions_available: number;
+  reference_observation: PredictionReferenceObservation;
+  disclaimer: string;
+}
+
 export interface AnomalyRecord {
   vessel_id: number;
   timestamp: string;
@@ -229,6 +265,49 @@ export function getVesselTrajectory(
 
   return request<VesselTrajectory>(
     `/monitoring/vessels/${vesselId}/trajectory?limit=${validatedLimit}`,
+    signal
+  );
+}
+
+export function getVesselPrediction(
+  vesselId: number,
+  horizonMinutes = 15,
+  stepMinutes = 5,
+  signal?: AbortSignal
+): Promise<VesselPrediction> {
+  if (!Number.isSafeInteger(vesselId) || vesselId < 1) {
+    throw new RangeError(
+      "Vessel ID must be a positive integer."
+    );
+  }
+
+  if (
+    !Number.isInteger(horizonMinutes) ||
+    horizonMinutes < 1 ||
+    horizonMinutes > 60
+  ) {
+    throw new RangeError(
+      "Prediction horizon must be between 1 and 60 minutes."
+    );
+  }
+
+  if (
+    !Number.isInteger(stepMinutes) ||
+    stepMinutes < 1 ||
+    stepMinutes > horizonMinutes
+  ) {
+    throw new RangeError(
+      "Prediction interval must be between 1 minute and the prediction horizon."
+    );
+  }
+
+  const params = new URLSearchParams({
+    horizon_minutes: String(horizonMinutes),
+    step_minutes: String(stepMinutes),
+  });
+
+  return request<VesselPrediction>(
+    `/predictions/vessels/${vesselId}?${params.toString()}`,
     signal
   );
 }
