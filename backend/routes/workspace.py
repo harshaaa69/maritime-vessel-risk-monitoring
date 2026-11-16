@@ -2,7 +2,7 @@
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend.services.workspace_analysis import (
@@ -16,6 +16,11 @@ from backend.services.workspace_dataset import (
     create_workspace_dataset,
     get_workspace_dataset,
     list_workspace_datasets,
+)
+from backend.services.workspace_prediction import (
+    get_workspace_vessel_prediction,
+    get_workspace_vessel_trajectory,
+    get_workspace_vessels,
 )
 
 
@@ -137,12 +142,10 @@ def workspace_dataset_detail(dataset_id: str):
 @router.post("/datasets/{dataset_id}/analyze")
 async def analyze_workspace_dataset(dataset_id: str):
     try:
-        result = await run_in_threadpool(
+        return await run_in_threadpool(
             run_workspace_behavior_analysis,
             dataset_id,
         )
-
-        return result
 
     except WorkspaceAnalysisError as error:
         raise HTTPException(
@@ -174,4 +177,100 @@ def workspace_analysis_result(dataset_id: str):
         raise HTTPException(
             status_code=503,
             detail=f"Analysis results unavailable: {error}",
+        ) from error
+
+
+@router.get("/datasets/{dataset_id}/vessels")
+def workspace_vessel_list(
+    dataset_id: str,
+    limit: int = Query(default=1000, ge=1, le=1000),
+):
+    try:
+        return get_workspace_vessels(
+            dataset_id,
+            limit=limit,
+        )
+
+    except WorkspaceAnalysisError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=str(error),
+        ) from error
+
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unable to retrieve workspace vessels: {error}",
+        ) from error
+
+
+@router.get("/datasets/{dataset_id}/vessels/{vessel_id}/trajectory")
+def workspace_vessel_trajectory(
+    dataset_id: str,
+    vessel_id: int,
+    limit: int = Query(default=500, ge=1, le=1000),
+):
+    if vessel_id <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Vessel ID must be a positive integer.",
+        )
+
+    try:
+        return get_workspace_vessel_trajectory(
+            dataset_id,
+            vessel_id,
+            limit=limit,
+        )
+
+    except WorkspaceAnalysisError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=str(error),
+        ) from error
+
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unable to retrieve vessel trajectory: {error}",
+        ) from error
+
+
+@router.get("/datasets/{dataset_id}/vessels/{vessel_id}/prediction")
+def workspace_vessel_prediction(
+    dataset_id: str,
+    vessel_id: int,
+    horizon_minutes: int = Query(default=15, ge=1, le=60),
+    step_minutes: int = Query(default=5, ge=1, le=60),
+):
+    if vessel_id <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Vessel ID must be a positive integer.",
+        )
+
+    if step_minutes > horizon_minutes:
+        raise HTTPException(
+            status_code=422,
+            detail="Prediction interval cannot exceed the horizon.",
+        )
+
+    try:
+        return get_workspace_vessel_prediction(
+            dataset_id,
+            vessel_id,
+            horizon_minutes=horizon_minutes,
+            step_minutes=step_minutes,
+        )
+
+    except WorkspaceAnalysisError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=str(error),
+        ) from error
+
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unable to generate prediction: {error}",
         ) from error
