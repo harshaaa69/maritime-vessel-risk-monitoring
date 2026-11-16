@@ -13,7 +13,8 @@ from backend.routes import (
     health,
     monitoring,
     predictions,
-    vessels
+    vessels,
+    workspace
 )
 
 
@@ -82,6 +83,10 @@ app.include_router(
 
 app.include_router(
     predictions.router
+)
+
+app.include_router(
+    workspace.router
 )
 
 

@@ -32,6 +32,8 @@ models/*.pt
 models/*.pth
 models/*.onnx
 
+data/workspaces/
+
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
