@@ -2,17 +2,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Clock3,
   Compass,
   Database,
   LoaderCircle,
+  Play,
   RefreshCw,
   Route,
   ShieldAlert,
@@ -24,56 +23,114 @@ const API_BASE = (
   "http://127.0.0.1:8000"
 ).replace(/\/+$/, "");
 
-interface WorkspaceDataset {
+type ModuleName = "behavior" | "trajectory" | "anomalies" | "collisions";
+type AnalysisData = Record<string, unknown>;
+
+interface Dataset {
   dataset_id: string;
   filename: string;
-  uploaded_at?: string;
   status: string;
-  analysis_status?: string;
-  behavior_analysis_status?: string;
-  anomaly_analysis_status?: string;
-  collision_analysis_status?: string;
   validation: {
     valid_rows: number;
     unique_vessels: number;
   };
-  anomaly_summary?: {
-    anomaly_records: number;
-  };
-  collision_summary?: {
-    discovered_encounters: number;
-    high_risk: number;
-  };
 }
 
-interface DatasetListResponse {
-  datasets: WorkspaceDataset[];
+interface DatasetList {
+  datasets: Dataset[];
   total_datasets: number;
 }
 
-interface AnalysisModule {
-  title: string;
-  number: string;
-  description: string;
-  href: string;
-  status: "Available" | "Completed" | "Ready";
-  icon: typeof Activity;
-  detail: string;
+interface Vessel {
+  vessel_id: number;
+  latitude: number;
+  longitude: number;
+  speed: number;
+  course: number;
+  timestamp: string;
 }
+
+interface VesselList {
+  total_vessels: number;
+  vessels: Vessel[];
+}
+
+interface Prediction {
+  vessel_id: number;
+  method: string;
+  reference_timestamp: string;
+  speed_knots: number;
+  course_degrees: number;
+  predictions: {
+    minutes_ahead: number;
+    timestamp: string;
+    latitude: number;
+    longitude: number;
+  }[];
+}
+
+const modules = [
+  {
+    id: "behavior" as const,
+    number: "01",
+    title: "Vessel Behaviour",
+    description: "Movement deviations and prolonged stops",
+    href: "/workspace",
+    icon: Activity,
+  },
+  {
+    id: "trajectory" as const,
+    number: "02",
+    title: "Trajectory Prediction",
+    description: "Historical vessel tracks and future positions",
+    href: "/workspace/trajectory",
+    icon: Route,
+  },
+  {
+    id: "anomalies" as const,
+    number: "03",
+    title: "Anomaly Detection",
+    description: "Isolation Forest movement anomaly scoring",
+    href: "/workspace/anomalies",
+    icon: ShieldAlert,
+  },
+  {
+    id: "collisions" as const,
+    number: "04",
+    title: "Collision Assessment",
+    description: "Encounter screening and CPA/TCPA risk",
+    href: "/workspace/collisions",
+    icon: Compass,
+  },
+];
+
+const endpoints: Record<
+  Exclude<ModuleName, "trajectory">,
+  { read: string; run: string }
+> = {
+  behavior: {
+    read: "/analysis",
+    run: "/analyze",
+  },
+  anomalies: {
+    read: "/anomalies",
+    run: "/anomalies/analyze",
+  },
+  collisions: {
+    read: "/collisions",
+    run: "/collisions/analyze",
+  },
+};
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-IN").format(value);
 }
 
-function formatDate(value?: string): string {
-  if (!value) {
-    return "Unavailable";
-  }
-
+function formatDate(value: string): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "Unavailable";
+    return value;
   }
 
   return (
@@ -83,46 +140,123 @@ function formatDate(value?: string): string {
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-      timeZone: "UTC",
       hour12: false,
+      timeZone: "UTC",
     }).format(date) + " UTC"
   );
 }
 
-async function fetchDatasets(
-  signal?: AbortSignal
-): Promise<DatasetListResponse> {
-  const response = await fetch(
-    `${API_BASE}/workspace/datasets`,
-    {
-      cache: "no-store",
-      signal,
-    }
-  );
+async function getError(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
 
-  if (!response.ok) {
-    throw new Error(
-      `Unable to load workspace datasets (HTTP ${response.status}).`
-    );
+    if (
+      body &&
+      typeof body === "object" &&
+      "detail" in body &&
+      typeof body.detail === "string"
+    ) {
+      return body.detail;
+    }
+  } catch {
+    return `Request failed: HTTP ${response.status}`;
   }
 
-  return (await response.json()) as DatasetListResponse;
+  return `Request failed: HTTP ${response.status}`;
+}
+
+async function fetchData<T>(
+  endpoint: string,
+  options?: RequestInit
+): Promise<T> {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    cache: "no-store",
+    ...options,
+  });
+
+  if (!response.ok) {
+    throw new Error(await getError(response));
+  }
+
+  return (await response.json()) as T;
+}
+
+async function fetchSaved(
+  endpoint: string,
+  signal: AbortSignal
+): Promise<AnalysisData | null> {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    cache: "no-store",
+    signal,
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(await getError(response));
+  }
+
+  return (await response.json()) as AnalysisData;
+}
+
+function isObject(value: unknown): value is AnalysisData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
+}
+
+function getSummary(data: AnalysisData | null): [string, string][] {
+  if (!data) {
+    return [];
+  }
+
+  const source = isObject(data.summary) ? data.summary : data;
+
+  return Object.entries(source)
+    .filter(
+      ([key, value]) =>
+        typeof value === "number" &&
+        !key.toLowerCase().includes("id")
+    )
+    .slice(0, 8)
+    .map(([key, value]) => [
+      key.replaceAll("_", " "),
+      formatNumber(value as number),
+    ]);
 }
 
 export default function WorkspaceModulesPage() {
-  const [datasets, setDatasets] = useState<
-    WorkspaceDataset[]
-  >([]);
+  const selectionRef = useRef(0);
+
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [activeModule, setActiveModule] =
+    useState<ModuleName>("behavior");
+
+  const [behavior, setBehavior] = useState<AnalysisData | null>(null);
+  const [anomalies, setAnomalies] = useState<AnalysisData | null>(null);
+  const [collisions, setCollisions] = useState<AnalysisData | null>(null);
+
+  const [vessels, setVessels] = useState<Vessel[]>([]);
+  const [vesselId, setVesselId] = useState("");
+  const [prediction, setPrediction] = useState<Prediction | null>(null);
+
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(
-    null
-  );
+  const [loadingResults, setLoadingResults] = useState(false);
+  const [running, setRunning] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [moduleError, setModuleError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchDatasets(controller.signal)
+    fetchData<DatasetList>("/workspace/datasets", {
+      signal: controller.signal,
+    })
       .then((result) => {
         if (!controller.signal.aborted) {
           setDatasets(result.datasets);
@@ -133,7 +267,7 @@ export default function WorkspaceModulesPage() {
           setError(
             caught instanceof Error
               ? caught.message
-              : "Unable to retrieve datasets."
+              : "Unable to load datasets."
           );
         }
       })
@@ -143,26 +277,110 @@ export default function WorkspaceModulesPage() {
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      selectionRef.current += 1;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!selectedId) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const currentSelection = ++selectionRef.current;
+    const base = `/workspace/datasets/${selectedId}`;
+
+    const load = async () => {
+      const results = await Promise.allSettled([
+        fetchSaved(`${base}/analysis`, controller.signal),
+        fetchSaved(`${base}/anomalies`, controller.signal),
+        fetchSaved(`${base}/collisions`, controller.signal),
+        fetchData<VesselList>(`${base}/vessels?limit=1000`, {
+          signal: controller.signal,
+        }),
+      ]);
+
+      if (
+        controller.signal.aborted ||
+        currentSelection !== selectionRef.current
+      ) {
+        return;
+      }
+
+      if (results[0].status === "fulfilled") {
+        setBehavior(results[0].value);
+      }
+
+      if (results[1].status === "fulfilled") {
+        setAnomalies(results[1].value);
+      }
+
+      if (results[2].status === "fulfilled") {
+        setCollisions(results[2].value);
+      }
+
+      if (results[3].status === "fulfilled") {
+        setVessels(results[3].value.vessels);
+      }
+
+      const failures = results
+        .filter(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected"
+        )
+        .map((result) =>
+          result.reason instanceof Error
+            ? result.reason.message
+            : "Unable to load one analysis."
+        );
+
+      if (failures.length > 0) {
+        setModuleError(failures.join(" | "));
+      }
+
+      setLoadingResults(false);
+    };
+
+    void load();
+
+    return () => controller.abort();
+  }, [selectedId]);
+
+  const changeDataset = (datasetId: string) => {
+    selectionRef.current += 1;
+
+    setSelectedId(datasetId);
+    setBehavior(null);
+    setAnomalies(null);
+    setCollisions(null);
+    setVessels([]);
+    setVesselId("");
+    setPrediction(null);
+    setModuleError(null);
+    setLoadingResults(Boolean(datasetId));
+    setRunning(null);
+  };
 
   const refresh = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const result = await fetchDatasets();
+      const result = await fetchData<DatasetList>(
+        "/workspace/datasets"
+      );
 
       setDatasets(result.datasets);
 
       if (
         selectedId &&
         !result.datasets.some(
-          (dataset) =>
-            dataset.dataset_id === selectedId
+          (item) => item.dataset_id === selectedId
         )
       ) {
-        setSelectedId("");
+        changeDataset("");
       }
     } catch (caught) {
       setError(
@@ -175,170 +393,147 @@ export default function WorkspaceModulesPage() {
     }
   };
 
+  const runAnalysis = async (
+    module: Exclude<ModuleName, "trajectory">
+  ) => {
+    if (!selectedId || running || loadingResults) {
+      return;
+    }
+
+    const currentSelection = selectionRef.current;
+    const currentDatasetId = selectedId;
+
+    setRunning(module);
+    setModuleError(null);
+
+    try {
+      const result = await fetchData<AnalysisData>(
+        `/workspace/datasets/${currentDatasetId}${endpoints[module].run}`,
+        { method: "POST" }
+      );
+
+      if (currentSelection !== selectionRef.current) {
+        return;
+      }
+
+      if (module === "behavior") {
+        setBehavior(result);
+      } else if (module === "anomalies") {
+        setAnomalies(result);
+      } else {
+        setCollisions(result);
+      }
+    } catch (caught) {
+      if (currentSelection === selectionRef.current) {
+        setModuleError(
+          caught instanceof Error
+            ? caught.message
+            : "Analysis failed."
+        );
+      }
+    } finally {
+      if (currentSelection === selectionRef.current) {
+        setRunning(null);
+      }
+    }
+  };
+
+  const generatePrediction = async () => {
+    if (!selectedId || !vesselId || running) {
+      return;
+    }
+
+    const currentSelection = selectionRef.current;
+    const currentDatasetId = selectedId;
+
+    setRunning("trajectory");
+    setModuleError(null);
+    setPrediction(null);
+
+    try {
+      const result = await fetchData<Prediction>(
+        `/workspace/datasets/${currentDatasetId}/vessels/${vesselId}/prediction?horizon_minutes=15&step_minutes=5`
+      );
+
+      if (currentSelection === selectionRef.current) {
+        setPrediction(result);
+      }
+    } catch (caught) {
+      if (currentSelection === selectionRef.current) {
+        setModuleError(
+          caught instanceof Error
+            ? caught.message
+            : "Prediction failed."
+        );
+      }
+    } finally {
+      if (currentSelection === selectionRef.current) {
+        setRunning(null);
+      }
+    }
+  };
+
   const selectedDataset = datasets.find(
     (dataset) => dataset.dataset_id === selectedId
   );
 
-  const behaviorCompleted =
-    selectedDataset?.analysis_status === "completed" ||
-    selectedDataset?.behavior_analysis_status === "completed";
+  const currentData =
+    activeModule === "behavior"
+      ? behavior
+      : activeModule === "anomalies"
+        ? anomalies
+        : activeModule === "collisions"
+          ? collisions
+          : null;
 
-  const anomalyCompleted =
-    selectedDataset?.anomaly_analysis_status === "completed";
+  const selectedModule = modules.find(
+    (module) => module.id === activeModule
+  )!;
 
-  const collisionCompleted =
-    selectedDataset?.collision_analysis_status === "completed";
-
-  const modules: AnalysisModule[] = [
-    {
-      number: "01",
-      title: "Vessel Behaviour Analysis",
-      description:
-        "Examine vessel movement, unusual course changes, speed variations and prolonged stops.",
-      href: "/workspace",
-      status: behaviorCompleted
-        ? "Completed"
-        : "Available",
-      icon: Activity,
-      detail: behaviorCompleted
-        ? "Saved behaviour results available"
-        : "Open workspace to run behaviour analysis",
-    },
-    {
-      number: "02",
-      title: "Trajectory Prediction",
-      description:
-        "Explore historical vessel routes on a map and forecast positions at 5, 10 and 15-minute intervals.",
-      href: "/workspace/trajectory",
-      status: "Ready",
-      icon: Route,
-      detail: "Historical AIS route and baseline forecast",
-    },
-    {
-      number: "03",
-      title: "Anomaly Detection",
-      description:
-        "Use the trained Isolation Forest model to identify unusual AIS observations and inspect anomaly scores.",
-      href: "/workspace/anomalies",
-      status: anomalyCompleted
-        ? "Completed"
-        : "Available",
-      icon: ShieldAlert,
-      detail: anomalyCompleted
-        ? `${formatNumber(
-            selectedDataset?.anomaly_summary?.anomaly_records ?? 0
-          )} detected anomalies`
-        : "Analysis can be run from this module",
-    },
-    {
-      number: "04",
-      title: "Collision Risk Assessment",
-      description:
-        "Identify candidate vessel encounters and assess CPA, TCPA and High, Medium or Low collision risk.",
-      href: "/workspace/collisions",
-      status: collisionCompleted
-        ? "Completed"
-        : "Available",
-      icon: Compass,
-      detail: collisionCompleted
-        ? `${formatNumber(
-            selectedDataset?.collision_summary?.discovered_encounters ?? 0
-          )} encounter groups`
-        : "Analysis can be run from this module",
-    },
-  ];
-
-  const completedCount = [
-    behaviorCompleted,
-    anomalyCompleted,
-    collisionCompleted,
-  ].filter(Boolean).length;
+  const summaryItems = getSummary(currentData);
 
   return (
-    <main className="min-h-screen bg-[#071015] text-[#e9f2f0]">
-      <header className="border-b border-white/10 bg-[#08151b]">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-5 px-6 py-6 lg:px-12">
-          <Link
-            href="/"
-            className="flex items-center gap-3"
-          >
-            <span className="flex h-11 w-11 items-center justify-center border border-[#a6e5db]/40 text-[#a6e5db]">
-              <Ship
-                size={23}
-                strokeWidth={1.3}
-              />
-            </span>
-
-            <span>
-              <span className="block text-2xl font-semibold tracking-[-0.08em]">
-                NAVA
-                <span className="text-[#a6e5db]">
-                  .
-                </span>
-              </span>
-              <span className="block text-[9px] uppercase tracking-[0.18em] text-[#93aeb3]">
-                Maritime Intelligence
-              </span>
-            </span>
-          </Link>
-
-          <Link
-            href="/workspace"
-            className="inline-flex items-center gap-2 text-xs text-[#b1c4c8] transition-colors hover:text-[#a6e5db]"
-          >
-            <ArrowLeft size={15} />
-            Back to workspace
-          </Link>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-[1440px] px-6 pb-24 pt-14 lg:px-12 lg:pt-20">
-        <div className="mb-11 max-w-[850px]">
-          <div className="mb-5 flex items-center gap-3 text-[11px] uppercase tracking-[0.2em] text-[#a6e5db]">
-            <span className="h-px w-9 bg-[#a6e5db]" />
-            NAVA / ANALYTICS WORKSPACE
-          </div>
-
-          <h1 className="text-[clamp(38px,5vw,68px)] font-medium leading-[1.08] tracking-[-0.065em]">
-            Maritime analytics
-            <br />
-            <span className="text-[#a6e5db]">
-              modules.
-            </span>
-          </h1>
-
-          <p className="mt-6 max-w-[760px] text-sm leading-8 text-[#90a9af]">
-            Access NAVA&apos;s vessel behaviour,
-            trajectory prediction, anomaly detection
-            and collision-risk assessment tools.
-            All analyses operate on uploaded historical
-            AIS datasets.
-          </p>
+    <main className="min-h-screen bg-[#071015] px-6 pb-24 pt-14 text-[#e9f2f0] lg:px-12 lg:pt-20">
+      <div className="mx-auto max-w-[1440px]">
+        <div className="mb-5 flex items-center gap-3 text-[11px] uppercase tracking-[0.2em] text-[#a6e5db]">
+          <span className="h-px w-9 bg-[#a6e5db]" />
+          NAVA / ANALYTICS WORKSPACE
         </div>
 
-        <section className="border border-white/10 bg-[#0b1920] p-6 sm:p-8">
-          <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <h1 className="text-[clamp(38px,5vw,68px)] font-medium leading-[1.08] tracking-[-0.065em]">
+          Maritime analytics
+          <br />
+          <span className="text-[#a6e5db]">
+            control centre.
+          </span>
+        </h1>
+
+        <p className="mt-6 max-w-[780px] text-sm leading-8 text-[#90a9af]">
+          Select one uploaded AIS dataset and work across all four
+          analysis modules. Saved results are loaded automatically,
+          and each analysis can be run independently.
+        </p>
+
+        <section className="mt-10 border border-white/10 bg-[#0b1920] p-6 sm:p-8">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[10px] uppercase tracking-[0.18em] text-[#a6e5db]">
-                DATASET LIBRARY
+                DATA SOURCE
               </p>
-
               <h2 className="mt-3 text-xl font-medium">
-                Select a workspace dataset
+                Workspace dataset
               </h2>
             </div>
 
             <button
               type="button"
               onClick={() => void refresh()}
-              disabled={loading}
-              className="inline-flex items-center gap-2 border border-white/15 px-4 py-3 text-xs text-[#a6e5db] transition-colors hover:border-[#a6e5db] disabled:opacity-50"
+              disabled={loading || Boolean(running)}
+              className="flex items-center gap-2 border border-white/15 px-4 py-3 text-xs text-[#a6e5db] disabled:opacity-50"
             >
               <RefreshCw
                 size={15}
-                className={
-                  loading ? "animate-spin" : ""
-                }
+                className={loading ? "animate-spin" : ""}
               />
               Refresh
             </button>
@@ -346,239 +541,319 @@ export default function WorkspaceModulesPage() {
 
           <select
             value={selectedId}
-            onChange={(event) =>
-              setSelectedId(event.target.value)
-            }
-            disabled={loading}
-            aria-label="Select workspace dataset"
-            className="w-full border border-[#55747b]/60 bg-[#071319] px-4 py-4 text-sm text-[#e9f2f0] outline-none focus:border-[#a6e5db] disabled:opacity-50"
+            onChange={(event) => changeDataset(event.target.value)}
+            disabled={loading || Boolean(running)}
+            aria-label="Select AIS dataset"
+            className="w-full border border-[#55747b]/60 bg-[#071319] px-4 py-4 text-sm outline-none focus:border-[#a6e5db] disabled:opacity-50"
           >
-            <option value="">
-              Choose an uploaded dataset
-            </option>
-
+            <option value="">Choose an uploaded dataset</option>
             {datasets.map((dataset) => (
               <option
                 key={dataset.dataset_id}
                 value={dataset.dataset_id}
               >
                 {dataset.filename} (
-                {formatNumber(
-                  dataset.validation.unique_vessels
-                )} vessels)
+                {formatNumber(dataset.validation.unique_vessels)} vessels)
               </option>
             ))}
           </select>
 
+          {selectedDataset && (
+            <div className="mt-5 flex flex-wrap gap-7 text-xs text-[#91aab0]">
+              <span className="flex items-center gap-2">
+                <Database size={15} className="text-[#a6e5db]" />
+                {formatNumber(selectedDataset.validation.valid_rows)} valid rows
+              </span>
+              <span className="flex items-center gap-2">
+                <Ship size={15} className="text-[#a6e5db]" />
+                {formatNumber(selectedDataset.validation.unique_vessels)} vessels
+              </span>
+            </div>
+          )}
+
           {error && (
-            <p
-              role="alert"
-              className="mt-5 flex items-center gap-2 text-sm text-[#e5a59c]"
-            >
-              <AlertCircle size={17} />
+            <p role="alert" className="mt-4 text-sm text-[#e5a59c]">
               {error}
             </p>
           )}
-
-          {loading && (
-            <p className="mt-5 flex items-center gap-2 text-xs text-[#90a9af]">
-              <LoaderCircle
-                size={15}
-                className="animate-spin"
-              />
-              Loading datasets...
-            </p>
-          )}
-
-          {!loading &&
-            datasets.length === 0 &&
-            !error && (
-              <p className="mt-5 text-sm text-[#90a9af]">
-                No uploaded datasets found.{" "}
-                <Link
-                  href="/workspace"
-                  className="text-[#a6e5db] underline underline-offset-4"
-                >
-                  Upload a CSV
-                </Link>
-                .
-              </p>
-            )}
-
-          {selectedDataset && (
-            <div className="mt-6 grid gap-5 border-t border-white/10 pt-6 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <p className="flex items-center gap-2 text-xs text-[#819ba2]">
-                  <Database size={14} />
-                  Valid AIS records
-                </p>
-                <p className="mt-3 text-xl">
-                  {formatNumber(
-                    selectedDataset.validation.valid_rows
-                  )}
-                </p>
-              </div>
-
-              <div>
-                <p className="flex items-center gap-2 text-xs text-[#819ba2]">
-                  <Ship size={14} />
-                  Unique vessels
-                </p>
-                <p className="mt-3 text-xl">
-                  {formatNumber(
-                    selectedDataset.validation.unique_vessels
-                  )}
-                </p>
-              </div>
-
-              <div>
-                <p className="flex items-center gap-2 text-xs text-[#819ba2]">
-                  <CheckCircle2 size={14} />
-                  Completed saved analyses
-                </p>
-                <p className="mt-3 text-xl">
-                  {completedCount} / 3
-                </p>
-              </div>
-
-              <div>
-                <p className="flex items-center gap-2 text-xs text-[#819ba2]">
-                  <Clock3 size={14} />
-                  Uploaded
-                </p>
-                <p className="mt-3 text-xs leading-7 text-[#e9f2f0]">
-                  {formatDate(
-                    selectedDataset.uploaded_at
-                  )}
-                </p>
-              </div>
-            </div>
-          )}
         </section>
 
-        <section className="mt-10">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-[#a6e5db]">
-                ANALYTICAL CAPABILITIES
-              </p>
+        <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {modules.map((module) => {
+            const Icon = module.icon;
+            const completed =
+              module.id === "behavior"
+                ? behavior !== null
+                : module.id === "anomalies"
+                  ? anomalies !== null
+                  : module.id === "collisions"
+                    ? collisions !== null
+                    : prediction !== null;
 
-              <h2 className="mt-3 text-2xl font-medium tracking-[-0.04em]">
-                Available modules
-              </h2>
-            </div>
-
-            <span className="text-xs text-[#8fa8ad]">
-              04 analysis modules
-            </span>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-2">
-            {modules.map((module) => {
-              const Icon = module.icon;
-
-              return (
-                <div
-                  key={module.number}
-                  className="flex min-h-[310px] flex-col border border-white/10 bg-[#0b1920] p-7 transition-colors hover:border-[#a6e5db]/35 sm:p-8"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex h-12 w-12 items-center justify-center border border-[#a6e5db]/35 text-[#a6e5db]">
-                      <Icon
-                        size={23}
-                        strokeWidth={1.4}
-                      />
-                    </div>
-
-                    <span className="font-mono text-xs text-[#66868c]">
-                      {module.number} / 04
-                    </span>
-                  </div>
-
-                  <h3 className="mt-7 text-xl font-medium tracking-[-0.03em]">
-                    {module.title}
-                  </h3>
-
-                  <p className="mt-4 flex-1 text-sm leading-7 text-[#91aab0]">
-                    {module.description}
-                  </p>
-
-                  {selectedDataset && (
-                    <div className="mt-6 flex items-center gap-2 border-t border-white/10 pt-5">
-                      {module.status === "Completed" ? (
-                        <CheckCircle2
-                          size={15}
-                          className="text-[#a6e5db]"
-                        />
-                      ) : (
-                        <Activity
-                          size={15}
-                          className="text-[#8da7ac]"
-                        />
-                      )}
-
-                      <p className="text-xs text-[#9eb5b7]">
-                        {module.detail}
-                      </p>
-                    </div>
-                  )}
-
-                  <Link
-                    href={module.href}
-                    className="mt-6 inline-flex w-fit items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#a6e5db] transition-colors hover:text-white"
-                  >
-                    Open module
-                    <ArrowRight size={16} />
-                  </Link>
+            return (
+              <button
+                key={module.id}
+                type="button"
+                onClick={() => {
+                  setActiveModule(module.id);
+                  setModuleError(null);
+                }}
+                className={`min-h-[180px] border p-6 text-left transition-colors ${
+                  activeModule === module.id
+                    ? "border-[#a6e5db] bg-[#10252b]"
+                    : "border-white/10 bg-[#0b1920] hover:border-[#a6e5db]/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <Icon size={23} className="text-[#a6e5db]" />
+                  <span className="text-xs text-[#708d94]">
+                    {module.number} / 04
+                  </span>
                 </div>
-              );
-            })}
-          </div>
 
-          <p className="mt-6 text-xs leading-7 text-[#829ba2]">
-            Dataset selection on this overview is used
-            for displaying saved analysis status.
-            Each analysis module currently has its own
-            dataset selector.
-          </p>
+                <h3 className="mt-6 text-base font-medium">
+                  {module.title}
+                </h3>
+
+                <p className="mt-3 text-xs leading-6 text-[#90a9af]">
+                  {module.description}
+                </p>
+
+                {selectedId && (
+                  <p className="mt-4 flex items-center gap-2 text-xs text-[#a6e5db]">
+                    {completed ? (
+                      <CheckCircle2 size={14} />
+                    ) : (
+                      <Activity size={14} />
+                    )}
+                    {completed ? "Results available" : "Ready to analyse"}
+                  </p>
+                )}
+              </button>
+            );
+          })}
         </section>
 
-        <section className="mt-10 border border-white/10 bg-[#0b1920] p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-5">
+        <section className="mt-8 border border-white/10 bg-[#0b1920] p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-[10px] uppercase tracking-[0.18em] text-[#a6e5db]">
-                DATA MANAGEMENT
+                SELECTED MODULE
               </p>
 
-              <h2 className="mt-3 text-xl font-medium">
-                Upload another AIS dataset
+              <h2 className="mt-3 text-2xl font-medium">
+                {selectedModule.title}
               </h2>
 
-              <p className="mt-3 max-w-[700px] text-sm leading-7 text-[#91aab0]">
-                Open the main Analytics Workspace to
-                upload and validate a new CSV before
-                using the analysis modules.
+              <p className="mt-3 text-sm text-[#90a9af]">
+                {selectedModule.description}
               </p>
             </div>
 
             <Link
-              href="/workspace"
-              className="inline-flex items-center gap-3 border border-[#a6e5db]/50 px-5 py-3 text-xs font-semibold text-[#a6e5db] transition-colors hover:bg-[#a6e5db]/10"
+              href={selectedModule.href}
+              className="inline-flex items-center gap-2 border border-[#a6e5db]/35 px-4 py-3 text-xs text-[#a6e5db] hover:border-[#a6e5db]"
             >
-              Open dataset workspace
-              <ArrowRight size={16} />
+              Open detailed screen
+              <ArrowRight size={15} />
             </Link>
           </div>
+
+          {moduleError && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-3 border border-[#e5a59c]/30 p-4 text-sm text-[#e5a59c]"
+            >
+              <AlertCircle size={17} className="shrink-0" />
+              {moduleError}
+            </div>
+          )}
+
+          {!selectedId ? (
+            <div className="mt-8 border border-dashed border-white/10 p-12 text-center text-sm text-[#90a9af]">
+              Select an uploaded dataset to use this module.
+            </div>
+          ) : loadingResults ? (
+            <div className="mt-8 flex items-center justify-center gap-3 py-14 text-sm text-[#90a9af]">
+              <LoaderCircle size={19} className="animate-spin" />
+              Loading dataset results...
+            </div>
+          ) : activeModule === "trajectory" ? (
+            <div className="mt-8">
+              <label
+                htmlFor="module-vessel"
+                className="mb-3 block text-xs text-[#90a9af]"
+              >
+                Select a vessel
+              </label>
+
+              <div className="flex flex-col gap-4 sm:flex-row">
+                <select
+                  id="module-vessel"
+                  value={vesselId}
+                  onChange={(event) => {
+                    setVesselId(event.target.value);
+                    setPrediction(null);
+                  }}
+                  className="min-h-[50px] flex-1 border border-white/15 bg-[#071319] px-4 text-sm outline-none focus:border-[#a6e5db]"
+                >
+                  <option value="">Choose vessel ID</option>
+                  {vessels.map((vessel) => (
+                    <option
+                      key={vessel.vessel_id}
+                      value={vessel.vessel_id}
+                    >
+                      Vessel {vessel.vessel_id}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => void generatePrediction()}
+                  disabled={!vesselId || Boolean(running)}
+                  className="flex min-h-[50px] items-center justify-center gap-2 bg-[#a6e5db] px-6 text-sm font-semibold text-[#071015] disabled:opacity-40"
+                >
+                  {running === "trajectory" ? (
+                    <LoaderCircle size={16} className="animate-spin" />
+                  ) : (
+                    <Play size={16} />
+                  )}
+                  Generate forecast
+                </button>
+              </div>
+
+              {prediction && (
+                <div className="mt-8">
+                  <p className="text-xs text-[#90a9af]">
+                    Vessel {prediction.vessel_id} ·{" "}
+                    {prediction.speed_knots.toFixed(2)} knots ·{" "}
+                    {prediction.course_degrees.toFixed(2)}° course
+                  </p>
+
+                  <div className="mt-5 overflow-x-auto">
+                    <table className="w-full min-w-[540px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-white/15 text-[#8ca7ad]">
+                          <th className="px-3 py-4 font-medium">Forecast</th>
+                          <th className="px-3 py-4 font-medium">Timestamp</th>
+                          <th className="px-3 py-4 font-medium">Latitude</th>
+                          <th className="px-3 py-4 font-medium">Longitude</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {prediction.predictions.map((point) => (
+                          <tr
+                            key={point.minutes_ahead}
+                            className="border-b border-white/10"
+                          >
+                            <td className="px-3 py-4 text-[#a6e5db]">
+                              +{point.minutes_ahead} min
+                            </td>
+                            <td className="px-3 py-4">
+                              {formatDate(point.timestamp)}
+                            </td>
+                            <td className="px-3 py-4">
+                              {point.latitude.toFixed(6)}
+                            </td>
+                            <td className="px-3 py-4">
+                              {point.longitude.toFixed(6)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-6 text-xs leading-7 text-[#819ba2]">
+                Open the detailed trajectory screen for the
+                interactive historical and predicted route map.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-8">
+              <button
+                type="button"
+                onClick={() =>
+                  void runAnalysis(
+                    activeModule as Exclude<
+                      ModuleName,
+                      "trajectory"
+                    >
+                  )
+                }
+                disabled={Boolean(running)}
+                className="inline-flex min-h-[50px] items-center justify-center gap-3 bg-[#a6e5db] px-7 text-sm font-semibold text-[#071015] disabled:opacity-40"
+              >
+                {running === activeModule ? (
+                  <LoaderCircle
+                    size={17}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <Play size={17} />
+                )}
+                {currentData ? "Run analysis again" : "Run analysis"}
+              </button>
+
+              {currentData ? (
+                <>
+                  <div className="mt-8 flex items-center gap-3 text-xs text-[#a6e5db]">
+                    <CheckCircle2 size={17} />
+                    Saved analysis results available
+                  </div>
+
+                  {summaryItems.length > 0 ? (
+                    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      {summaryItems.map(([label, value]) => (
+                        <div
+                          key={label}
+                          className="border border-white/10 bg-[#071319] p-5"
+                        >
+                          <p className="text-xs capitalize text-[#8fa8ae]">
+                            {label}
+                          </p>
+                          <p className="mt-3 text-2xl font-medium">
+                            {value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-6 text-sm text-[#90a9af]">
+                      Analysis completed. Open the detailed
+                      screen to inspect its saved results.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="mt-6 text-sm leading-7 text-[#90a9af]">
+                  No saved results are available for this dataset
+                  and module yet.
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
-        <div className="mt-12 border-t border-white/10 pt-7">
-          <p className="max-w-[900px] text-xs leading-7 text-[#819ba2]">
-            NAVA&apos;s workspace analyses use historical
-            AIS observations. Anomaly indicators,
-            trajectory forecasts and collision-risk
-            estimates do not constitute real-time
-            navigational guidance or confirmed incidents.
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-5 border-t border-white/10 pt-7">
+          <p className="max-w-[820px] text-xs leading-7 text-[#819ba2]">
+            All results use historical uploaded AIS observations.
+            Trajectory forecasts and collision-risk estimates
+            are not live navigation instructions. Bounded
+            collision screening may miss encounters in dense traffic.
           </p>
+
+          <Link
+            href="/workspace"
+            className="inline-flex items-center gap-2 text-xs text-[#a6e5db]"
+          >
+            Upload or manage datasets
+            <ArrowRight size={15} />
+          </Link>
         </div>
       </div>
     </main>
