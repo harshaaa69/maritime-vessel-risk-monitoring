@@ -10,6 +10,10 @@ from backend.services.workspace_analysis import (
     get_workspace_behavior_analysis,
     run_workspace_behavior_analysis,
 )
+from backend.services.workspace_anomaly import (
+    get_workspace_anomaly_analysis,
+    run_workspace_anomaly_analysis,
+)
 from backend.services.workspace_dataset import (
     MAX_UPLOAD_BYTES,
     WorkspaceDatasetError,
@@ -273,4 +277,45 @@ def workspace_vessel_prediction(
         raise HTTPException(
             status_code=422,
             detail=f"Unable to generate prediction: {error}",
+        ) from error
+
+
+@router.post("/datasets/{dataset_id}/anomalies/analyze")
+async def analyze_workspace_anomalies(dataset_id: str):
+    try:
+        return await run_in_threadpool(
+            run_workspace_anomaly_analysis,
+            dataset_id,
+        )
+
+    except WorkspaceAnalysisError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=str(error),
+        ) from error
+
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unable to run anomaly detection: {error}",
+        ) from error
+
+
+@router.get("/datasets/{dataset_id}/anomalies")
+def workspace_anomaly_results(dataset_id: str):
+    try:
+        return get_workspace_anomaly_analysis(
+            dataset_id
+        )
+
+    except WorkspaceAnalysisError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=str(error),
+        ) from error
+
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Anomaly results unavailable: {error}",
         ) from error
