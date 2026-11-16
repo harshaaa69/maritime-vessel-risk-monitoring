@@ -3,7 +3,8 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useWorkspaceDataset } from "@/components/workspace/WorkspaceDatasetProvider";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -162,6 +163,11 @@ async function requestJson<T>(
 }
 
 export default function WorkspaceTrajectoryPage() {
+  const {
+    selectedDatasetId: sharedDatasetId,
+    setSelectedDatasetId: setSharedDatasetId,
+  } = useWorkspaceDataset();
+
   const vesselRequestRef = useRef<AbortController | null>(null);
   const trajectoryRequestRef = useRef<AbortController | null>(null);
 
@@ -244,7 +250,7 @@ export default function WorkspaceTrajectoryPage() {
     }
   };
 
-  const loadVesselTrajectory = async (
+  const loadVesselTrajectory = useCallback(async (
     datasetId: string,
     vesselId: number
   ) => {
@@ -294,9 +300,9 @@ export default function WorkspaceTrajectoryPage() {
         setTrajectoryLoading(false);
       }
     }
-  };
+  }, []);
 
-  const selectDataset = async (datasetId: string) => {
+  const selectDataset = useCallback(async (datasetId: string) => {
     vesselRequestRef.current?.abort();
     trajectoryRequestRef.current?.abort();
 
@@ -351,7 +357,25 @@ export default function WorkspaceTrajectoryPage() {
         setVesselLoading(false);
       }
     }
-  };
+  }, [loadVesselTrajectory]);
+
+  useEffect(() => {
+    if (selectedDatasetId === sharedDatasetId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void selectDataset(sharedDatasetId);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedDatasetId, selectedDatasetId, selectDataset]);
 
   const selectedDataset = datasets.find(
     (dataset) => dataset.dataset_id === selectedDatasetId
@@ -453,9 +477,10 @@ export default function WorkspaceTrajectoryPage() {
 
           <select
             value={selectedDatasetId}
-            onChange={(event) =>
-              void selectDataset(event.target.value)
-            }
+            onChange={(event) => {
+              setSharedDatasetId(event.target.value);
+              void selectDataset(event.target.value);
+            }}
             disabled={datasetLoading}
             aria-label="Select uploaded AIS dataset"
             className="w-full border border-[#55747b]/60 bg-[#071319] px-4 py-4 text-sm text-[#e9f2f0] outline-none focus:border-[#a6e5db] disabled:opacity-50"

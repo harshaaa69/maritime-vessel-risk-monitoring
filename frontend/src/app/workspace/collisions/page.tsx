@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useWorkspaceDataset } from "@/components/workspace/WorkspaceDatasetProvider";
 import {
   useEffect,
   useRef,
@@ -192,6 +193,11 @@ function riskClass(risk: RiskLevel): string {
 }
 
 export default function WorkspaceCollisionsPage() {
+  const {
+    selectedDatasetId: sharedDatasetId,
+    setSelectedDatasetId: setSharedDatasetId,
+  } = useWorkspaceDataset();
+
   const requestRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
 
@@ -294,6 +300,24 @@ export default function WorkspaceCollisionsPage() {
     setExpanded(null);
     setShowAll(false);
   };
+
+  useEffect(() => {
+    if (datasetId === sharedDatasetId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (!cancelled) {
+        changeDataset(sharedDatasetId);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedDatasetId, datasetId]);
 
   const refreshDatasets = async () => {
     setDatasetsLoading(true);
@@ -466,7 +490,10 @@ export default function WorkspaceCollisionsPage() {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
             <select
               value={datasetId}
-              onChange={(event) => changeDataset(event.target.value)}
+              onChange={(event) => {
+                changeDataset(event.target.value);
+                setSharedDatasetId(event.target.value);
+              }}
               disabled={datasetsLoading || running}
               aria-label="Select AIS dataset"
               className="min-h-[52px] w-full border border-[#55747b]/60 bg-[#071319] px-4 text-sm text-[#e9f2f0] outline-none focus:border-[#a6e5db] disabled:opacity-50"

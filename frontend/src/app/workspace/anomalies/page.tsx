@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useWorkspaceDataset } from "@/components/workspace/WorkspaceDatasetProvider";
 import {
   type ChangeEvent,
   useEffect,
@@ -176,6 +177,11 @@ async function getSavedAnalysis(
 }
 
 export default function WorkspaceAnomaliesPage() {
+  const {
+    selectedDatasetId: sharedDatasetId,
+    setSelectedDatasetId: setSharedDatasetId,
+  } = useWorkspaceDataset();
+
   const analysisRequestRef = useRef<AbortController | null>(null);
 
   const [datasets, setDatasets] = useState<WorkspaceDataset[]>([]);
@@ -266,12 +272,40 @@ export default function WorkspaceAnomaliesPage() {
     return () => controller.abort();
   }, [datasetId]);
 
+  useEffect(() => {
+    if (datasetId === sharedDatasetId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (cancelled) {
+        return;
+      }
+
+      analysisRequestRef.current?.abort();
+      setDatasetId(sharedDatasetId);
+      setAnalysis(null);
+      setAnalysisLoading(Boolean(sharedDatasetId));
+      setAnalysisError(null);
+      setSuccess(null);
+      setSearch("");
+      setShowAll(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedDatasetId, datasetId]);
+
   const selectDataset = (event: ChangeEvent<HTMLSelectElement>) => {
     const selectedId = event.target.value;
 
     analysisRequestRef.current?.abort();
 
     setDatasetId(selectedId);
+    setSharedDatasetId(selectedId);
     setAnalysis(null);
     setAnalysisLoading(Boolean(selectedId));
     setAnalysisError(null);

@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useWorkspaceDataset } from "@/components/workspace/WorkspaceDatasetProvider";
 import {
   type ChangeEvent,
   type DragEvent,
@@ -225,6 +226,12 @@ async function fetchWorkspaceAnalysis(
 export default function WorkspacePage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const {
+    selectedDatasetId: sharedDatasetId,
+    setSelectedDatasetId: setSharedDatasetId,
+    refreshDatasets: refreshSharedDatasets,
+  } = useWorkspaceDataset();
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [datasets, setDatasets] = useState<WorkspaceDataset[]>([]);
   const [activeDataset, setActiveDataset] =
@@ -306,6 +313,41 @@ export default function WorkspacePage() {
     return () => controller.abort();
   }, [selectedDatasetId]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (cancelled || uploading || analysisRunning) {
+        return;
+      }
+
+      const chosen =
+        datasets.find(
+          (dataset) => dataset.dataset_id === sharedDatasetId
+        ) ?? null;
+
+      if (activeDataset?.dataset_id === chosen?.dataset_id) {
+        return;
+      }
+
+      setAnalysis(null);
+      setAnalysisLoading(Boolean(chosen));
+      setAnalysisError(null);
+      setShowAllDeviations(false);
+      setActiveDataset(chosen);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    sharedDatasetId,
+    datasets,
+    activeDataset?.dataset_id,
+    uploading,
+    analysisRunning,
+  ]);
+
   const selectDataset = (dataset: WorkspaceDataset) => {
     if (analysisRunning || uploading) {
       return;
@@ -319,6 +361,7 @@ export default function WorkspacePage() {
     }
 
     setActiveDataset(dataset);
+    setSharedDatasetId(dataset.dataset_id);
     setError(null);
     setSuccess(null);
   };
@@ -447,6 +490,8 @@ export default function WorkspacePage() {
       }
 
       await refreshDatasets();
+      await refreshSharedDatasets();
+      setSharedDatasetId(result.dataset_id);
     } catch (caught) {
       setError(
         caught instanceof Error
