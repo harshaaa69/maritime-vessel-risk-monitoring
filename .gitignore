@@ -1,58 +1,85 @@
-
+# Python environments
 .venv/
 venv/
 env/
 
+# Python caches
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
-
-.env
-.env.*
-!.env.example
-
-.DS_Store
-Thumbs.db
-
-node_modules/
-.next/
-dist/
-build/
-coverage/
-
-*.db
-*.sqlite
-*.sqlite3
-*.db-journal
-
-models/*.pkl
-models/*.joblib
-models/*.pt
-models/*.pth
-models/*.onnx
-
-data/workspaces/
-
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
 
-*.log
-
-.vscode/
-.idea/
-
+# Python packaging
 *.egg-info/
 .eggs/
 pip-wheel-metadata/
 .tox/
 .nox/
 
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Frontend dependencies and generated files
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.pnp.*
+.vercel/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.sqlite3-journal
+
+# Generated ML models
+models/*.pkl
+models/*.joblib
+models/*.pt
+models/*.pth
+models/*.onnx
+
+# Workspace-generated data
+data/workspaces/
+
+# Editor settings
+.vscode/
+.idea/
+
+# Temporary and backup files
 *.tmp
 *.temp
 *.bak
+*.backup
+*.old
+*.orig
+*.rej
 *.swp
 *~
