@@ -1,17 +1,14 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import L from "leaflet";
 import {
-  CircleMarker,
-  MapContainer,
-  Marker,
-  Polyline,
-  TileLayer,
-  Tooltip,
-  useMap,
-} from "react-leaflet";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import L from "leaflet";
 import {
   Activity,
   AlertCircle,
@@ -45,7 +42,10 @@ import "./MaritimeMap.css";
 
 const INITIAL_CENTER: [number, number] = [37.5, 24.5];
 
-function validPosition(latitude: number, longitude: number) {
+function validPosition(
+  latitude: number,
+  longitude: number
+): boolean {
   return (
     Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
@@ -56,7 +56,7 @@ function validPosition(latitude: number, longitude: number) {
   );
 }
 
-function formatDate(timestamp: string) {
+function formatDate(timestamp: string): string {
   const date = new Date(timestamp);
 
   if (Number.isNaN(date.getTime())) {
@@ -76,7 +76,10 @@ function formatDate(timestamp: string) {
   );
 }
 
-function makeVesselIcon(course: number, selected: boolean) {
+function makeVesselIcon(
+  course: number,
+  selected: boolean
+): L.DivIcon {
   const rotation = Number.isFinite(course) ? course : 0;
 
   return L.divIcon({
@@ -84,10 +87,27 @@ function makeVesselIcon(course: number, selected: boolean) {
     iconSize: [36, 36],
     iconAnchor: [18, 18],
     html: `
-      <div class="nava-ship-symbol ${selected ? "is-selected" : ""}">
-        <span class="nava-ship-direction" style="transform:rotate(${rotation}deg)">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2L19 21L12 17L5 21L12 2Z" fill="${selected ? "#071015" : "#A6E5DB"}" stroke="${selected ? "#071015" : "#A6E5DB"}" stroke-width="1.2" stroke-linejoin="round"/>
+      <div class="nava-ship-symbol ${
+        selected ? "is-selected" : ""
+      }">
+        <span
+          class="nava-ship-direction"
+          style="transform:rotate(${rotation}deg)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M12 2L19 21L12 17L5 21L12 2Z"
+              fill="${selected ? "#071015" : "#A6E5DB"}"
+              stroke="${selected ? "#071015" : "#A6E5DB"}"
+              stroke-width="1.2"
+              stroke-linejoin="round"
+            />
           </svg>
         </span>
       </div>
@@ -95,108 +115,20 @@ function makeVesselIcon(course: number, selected: boolean) {
   });
 }
 
-function MapController({
-  vessels,
-  selected,
-  forecast,
-}: {
-  vessels: VesselPosition[];
-  selected: VesselPosition | null;
-  forecast: VesselPrediction | null;
-}) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (selected) {
-      const coordinates: [number, number][] = [
-        [selected.latitude, selected.longitude],
-      ];
-
-      if (forecast?.vessel_id === selected.vessel_id) {
-        coordinates.push(
-          ...forecast.predictions
-            .filter((point) =>
-              validPosition(point.latitude, point.longitude)
-            )
-            .map(
-              (point): [number, number] => [
-                point.latitude,
-                point.longitude,
-              ]
-            )
-        );
-      }
-
-      if (coordinates.length > 1) {
-        map.fitBounds(L.latLngBounds(coordinates), {
-          padding: [70, 70],
-          maxZoom: 11,
-          animate: true,
-        });
-      } else {
-        map.flyTo(coordinates[0], 10, {
-          duration: 0.8,
-        });
-      }
-
-      return;
-    }
-
-    if (vessels.length > 0) {
-      map.fitBounds(
-        L.latLngBounds(
-          vessels.map((vessel) => [
-            vessel.latitude,
-            vessel.longitude,
-          ])
-        ),
-        {
-          padding: [65, 65],
-          maxZoom: 9,
-          animate: false,
-        }
-      );
-    }
-  }, [map, vessels, selected, forecast]);
-
-  return null;
-}
-
-function MapViewportFix() {
-  const map = useMap();
-
-  useEffect(() => {
-    const tilePane = map.getPane("tilePane");
-    const previousFilter = tilePane?.style.filter ?? "";
-
-    if (tilePane) {
-      tilePane.style.filter = "none";
-    }
-
-    const observer = new ResizeObserver(() => {
-      map.invalidateSize();
-    });
-
-    observer.observe(map.getContainer());
-    map.invalidateSize();
-
-    return () => {
-      observer.disconnect();
-
-      if (tilePane) {
-        tilePane.style.filter = previousFilter;
-      }
-    };
-  }, [map]);
-
-  return null;
-}
-
 export default function MaritimeMap() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const vesselLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+
   const [vessels, setVessels] = useState<VesselPosition[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [trajectory, setTrajectory] = useState<VesselTrajectory | null>(null);
-  const [prediction, setPrediction] = useState<VesselPrediction | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(
+    null
+  );
+  const [trajectory, setTrajectory] =
+    useState<VesselTrajectory | null>(null);
+  const [prediction, setPrediction] =
+    useState<VesselPrediction | null>(null);
   const [behaviorSummary, setBehaviorSummary] =
     useState<BehaviorSummary | null>(null);
   const [vesselBehavior, setVesselBehavior] =
@@ -208,15 +140,208 @@ export default function MaritimeMap() {
   const [behaviorLoading, setBehaviorLoading] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
-  const [forecastError, setForecastError] = useState<string | null>(null);
-  const [behaviorError, setBehaviorError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(
+    null
+  );
+  const [forecastError, setForecastError] = useState<
+    string | null
+  >(null);
+  const [behaviorError, setBehaviorError] = useState<
+    string | null
+  >(null);
   const [behaviorSummaryError, setBehaviorSummaryError] =
     useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [showForecast, setShowForecast] = useState(true);
+
+  const selectedVessel = useMemo(
+    () =>
+      vessels.find(
+        (vessel) => vessel.vessel_id === selectedId
+      ) ?? null,
+    [vessels, selectedId]
+  );
+
+  const filteredVessels = useMemo(
+    () =>
+      vessels.filter((vessel) =>
+        String(vessel.vessel_id).includes(search.trim())
+      ),
+    [vessels, search]
+  );
+
+  const historyCoordinates = useMemo(
+    () =>
+      (trajectory?.trajectory ?? [])
+        .filter((point) =>
+          validPosition(point.latitude, point.longitude)
+        )
+        .map(
+          (point): [number, number] => [
+            point.latitude,
+            point.longitude,
+          ]
+        ),
+    [trajectory]
+  );
+
+  const forecastCoordinates = useMemo(() => {
+    if (!prediction || !showForecast) {
+      return [];
+    }
+
+    const origin = prediction.reference_position;
+
+    if (!validPosition(origin.latitude, origin.longitude)) {
+      return [];
+    }
+
+    return [
+      [origin.latitude, origin.longitude] as [
+        number,
+        number,
+      ],
+      ...prediction.predictions
+        .filter((point) =>
+          validPosition(point.latitude, point.longitude)
+        )
+        .map(
+          (point): [number, number] => [
+            point.latitude,
+            point.longitude,
+          ]
+        ),
+    ];
+  }, [prediction, showForecast]);
+
+  const selectVessel = useCallback((vesselId: number) => {
+    setSelectedId(vesselId);
+    setTrajectory(null);
+    setPrediction(null);
+    setVesselBehavior(null);
+    setHistoryError(null);
+    setForecastError(null);
+    setBehaviorError(null);
+    setHistoryLoading(true);
+    setForecastLoading(true);
+    setBehaviorLoading(true);
+    setShowForecast(true);
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedId(null);
+    setTrajectory(null);
+    setPrediction(null);
+    setVesselBehavior(null);
+    setHistoryError(null);
+    setForecastError(null);
+    setBehaviorError(null);
+    setHistoryLoading(false);
+    setForecastLoading(false);
+    setBehaviorLoading(false);
+  }, []);
+
+  const refresh = useCallback(() => {
+    clearSelection();
+    setLoading(true);
+    setError(null);
+    setBehaviorSummaryError(null);
+    setRefreshKey((key) => key + 1);
+  }, [clearSelection]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+
+    if (!container) {
+      return;
+    }
+
+    let map: L.Map;
+
+    try {
+      map = L.map(container, {
+        center: INITIAL_CENTER,
+        zoom: 7,
+        zoomControl: false,
+        scrollWheelZoom: false,
+      });
+    } catch (caught) {
+      console.error("Unable to initialize maritime map", caught);
+      return;
+    }
+
+    const baseLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution:
+          'Map tiles &copy; Esri, HERE, Garmin, FAO, NOAA, USGS, &copy; OpenStreetMap contributors',
+        maxZoom: 16,
+        zIndex: 1,
+      }
+    );
+
+    const referenceLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution:
+          "Place labels &copy; Esri and its data providers",
+        maxZoom: 16,
+        zIndex: 10,
+      }
+    );
+
+    const vesselLayer = L.layerGroup();
+    const routeLayer = L.layerGroup();
+
+    baseLayer.addTo(map);
+    referenceLayer.addTo(map);
+    vesselLayer.addTo(map);
+    routeLayer.addTo(map);
+
+    mapRef.current = map;
+    vesselLayerRef.current = vesselLayer;
+    routeLayerRef.current = routeLayer;
+
+    const tilePane = map.getPane("tilePane");
+
+    if (tilePane) {
+      tilePane.style.filter = "none";
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (mapRef.current === map) {
+        map.invalidateSize({
+          animate: false,
+        });
+      }
+    });
+
+    observer.observe(container);
+
+    map.invalidateSize({
+      animate: false,
+    });
+
+    return () => {
+      observer.disconnect();
+
+      if (mapRef.current === map) {
+        mapRef.current = null;
+      }
+
+      if (vesselLayerRef.current === vesselLayer) {
+        vesselLayerRef.current = null;
+      }
+
+      if (routeLayerRef.current === routeLayer) {
+        routeLayerRef.current = null;
+      }
+
+      map.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -232,7 +357,10 @@ export default function MaritimeMap() {
       if (positionsResult.status === "fulfilled") {
         setVessels(
           positionsResult.value.vessels.filter((vessel) =>
-            validPosition(vessel.latitude, vessel.longitude)
+            validPosition(
+              vessel.latitude,
+              vessel.longitude
+            )
           )
         );
         setError(null);
@@ -271,11 +399,25 @@ export default function MaritimeMap() {
     const controller = new AbortController();
 
     async function fetchDetails(vesselId: number) {
-      const [history, forecast, behavior] = await Promise.allSettled([
-        getVesselTrajectory(vesselId, 200, controller.signal),
-        getVesselPrediction(vesselId, 15, 5, controller.signal),
-        getVesselBehavior(vesselId, 100, controller.signal),
-      ]);
+      const [history, forecast, behavior] =
+        await Promise.allSettled([
+          getVesselTrajectory(
+            vesselId,
+            200,
+            controller.signal
+          ),
+          getVesselPrediction(
+            vesselId,
+            15,
+            5,
+            controller.signal
+          ),
+          getVesselBehavior(
+            vesselId,
+            100,
+            controller.signal
+          ),
+        ]);
 
       if (controller.signal.aborted) {
         return;
@@ -324,94 +466,182 @@ export default function MaritimeMap() {
     return () => controller.abort();
   }, [selectedId]);
 
-  const selectedVessel = useMemo(
-    () => vessels.find((v) => v.vessel_id === selectedId) ?? null,
-    [vessels, selectedId]
-  );
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = vesselLayerRef.current;
 
-  const filteredVessels = useMemo(
-    () =>
-      vessels.filter((vessel) =>
-        String(vessel.vessel_id).includes(search.trim())
-      ),
-    [vessels, search]
-  );
-
-  const historyCoordinates = useMemo(
-    () =>
-      (trajectory?.trajectory ?? [])
-        .filter((point) =>
-          validPosition(point.latitude, point.longitude)
-        )
-        .map(
-          (point): [number, number] => [
-            point.latitude,
-            point.longitude,
-          ]
-        ),
-    [trajectory]
-  );
-
-  const forecastCoordinates = useMemo(() => {
-    if (!prediction || !showForecast) {
-      return [];
+    if (!map || !layer) {
+      return;
     }
 
-    const origin = prediction.reference_position;
+    layer.clearLayers();
 
-    if (!validPosition(origin.latitude, origin.longitude)) {
-      return [];
+    for (const vessel of vessels) {
+      const marker = L.marker(
+        [vessel.latitude, vessel.longitude],
+        {
+          icon: makeVesselIcon(
+            vessel.course,
+            vessel.vessel_id === selectedId
+          ),
+        }
+      );
+
+      marker.bindTooltip(
+        `Vessel ${vessel.vessel_id} | ${vessel.speed} knots`
+      );
+
+      marker.on("click", () => {
+        selectVessel(vessel.vessel_id);
+      });
+
+      marker.addTo(layer);
     }
 
-    return [
-      [origin.latitude, origin.longitude] as [number, number],
-      ...prediction.predictions
-        .filter((point) =>
-          validPosition(point.latitude, point.longitude)
-        )
-        .map(
-          (point): [number, number] => [
+    return () => {
+      layer.clearLayers();
+    };
+  }, [vessels, selectedId, selectVessel]);
+
+  useEffect(() => {
+    const layer = routeLayerRef.current;
+
+    if (!layer) {
+      return;
+    }
+
+    layer.clearLayers();
+
+    if (historyCoordinates.length > 1) {
+      L.polyline(historyCoordinates, {
+        color: "#a6e5db",
+        weight: 3,
+        opacity: 0.95,
+      }).addTo(layer);
+    }
+
+    if (forecastCoordinates.length > 1) {
+      L.polyline(forecastCoordinates, {
+        color: "#ffc078",
+        weight: 3,
+        opacity: 1,
+        dashArray: "8 7",
+      }).addTo(layer);
+    }
+
+    if (showForecast && prediction) {
+      for (const point of prediction.predictions) {
+        if (
+          !validPosition(
             point.latitude,
-            point.longitude,
-          ]
+            point.longitude
+          )
+        ) {
+          continue;
+        }
+
+        L.circleMarker(
+          [point.latitude, point.longitude],
+          {
+            radius: 6,
+            color: "#fff1da",
+            fillColor: "#ffc078",
+            fillOpacity: 1,
+            weight: 2,
+          }
+        )
+          .bindTooltip(
+            `Forecast +${point.minutes_ahead} min`
+          )
+          .addTo(layer);
+      }
+    }
+
+    return () => {
+      layer.clearLayers();
+    };
+  }, [
+    historyCoordinates,
+    forecastCoordinates,
+    prediction,
+    showForecast,
+  ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map) {
+      return;
+    }
+
+    if (selectedVessel) {
+      const coordinates: [number, number][] = [
+        [
+          selectedVessel.latitude,
+          selectedVessel.longitude,
+        ],
+      ];
+
+      if (
+        showForecast &&
+        prediction?.vessel_id === selectedVessel.vessel_id
+      ) {
+        coordinates.push(
+          ...prediction.predictions
+            .filter((point) =>
+              validPosition(
+                point.latitude,
+                point.longitude
+              )
+            )
+            .map(
+              (point): [number, number] => [
+                point.latitude,
+                point.longitude,
+              ]
+            )
+        );
+      }
+
+      if (coordinates.length > 1) {
+        map.fitBounds(
+          L.latLngBounds(coordinates),
+          {
+            padding: [70, 70],
+            maxZoom: 11,
+            animate: true,
+          }
+        );
+      } else {
+        map.flyTo(coordinates[0], 10, {
+          duration: 0.8,
+        });
+      }
+
+      return;
+    }
+
+    if (vessels.length > 0) {
+      map.fitBounds(
+        L.latLngBounds(
+          vessels.map((vessel) => [
+            vessel.latitude,
+            vessel.longitude,
+          ])
         ),
-    ];
-  }, [prediction, showForecast]);
-
-  const selectVessel = useCallback((vesselId: number) => {
-    setSelectedId(vesselId);
-    setTrajectory(null);
-    setPrediction(null);
-    setVesselBehavior(null);
-    setHistoryError(null);
-    setForecastError(null);
-    setBehaviorError(null);
-    setHistoryLoading(true);
-    setForecastLoading(true);
-    setBehaviorLoading(true);
-    setShowForecast(true);
-  }, []);
-
-  const clearSelection = () => {
-    setSelectedId(null);
-    setTrajectory(null);
-    setPrediction(null);
-    setVesselBehavior(null);
-    setHistoryError(null);
-    setForecastError(null);
-    setBehaviorError(null);
-    setHistoryLoading(false);
-    setForecastLoading(false);
-    setBehaviorLoading(false);
-  };
-
-  const refresh = () => {
-    clearSelection();
-    setLoading(true);
-    setError(null);
-    setBehaviorSummaryError(null);
-    setRefreshKey((key) => key + 1);
-  };
+        {
+          padding: [65, 65],
+          maxZoom: 9,
+          animate: false,
+        }
+      );
+    }
+  }, [
+    vessels,
+    selectedVessel,
+    prediction,
+    showForecast,
+  ]);
 
   return (
     <section
@@ -430,8 +660,9 @@ export default function MaritimeMap() {
             </h2>
 
             <p className="nava-map-description">
-              Explore recorded vessel positions, investigate historical
-              movement and visualize short-term route forecasts.
+              Explore recorded vessel positions, investigate
+              historical movement and visualize short-term
+              route forecasts.
             </p>
           </div>
 
@@ -461,14 +692,18 @@ export default function MaritimeMap() {
           <div className="nava-directory-top">
             <div className="nava-panel-heading">
               <span>VESSEL DIRECTORY</span>
-              <span className="nava-count">{vessels.length}</span>
+              <span className="nava-count">
+                {vessels.length}
+              </span>
             </div>
 
             <label className="nava-search">
               <Search size={16} />
               <input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
                 placeholder="Find vessel ID"
                 aria-label="Find vessel ID"
               />
@@ -489,11 +724,13 @@ export default function MaritimeMap() {
               </div>
             )}
 
-            {!loading && !error && filteredVessels.length === 0 && (
-              <p className="nava-list-message">
-                No vessels found.
-              </p>
-            )}
+            {!loading &&
+              !error &&
+              filteredVessels.length === 0 && (
+                <p className="nava-list-message">
+                  No vessels found.
+                </p>
+              )}
 
             {!loading &&
               filteredVessels.map((vessel) => (
@@ -501,12 +738,19 @@ export default function MaritimeMap() {
                   key={vessel.vessel_id}
                   type="button"
                   className={`nava-vessel-row ${
-                    selectedId === vessel.vessel_id ? "active" : ""
+                    selectedId === vessel.vessel_id
+                      ? "active"
+                      : ""
                   }`}
-                  onClick={() => selectVessel(vessel.vessel_id)}
+                  onClick={() =>
+                    selectVessel(vessel.vessel_id)
+                  }
                 >
                   <span className="nava-vessel-row-icon">
-                    <Navigation size={16} strokeWidth={1.6} />
+                    <Navigation
+                      size={16}
+                      strokeWidth={1.6}
+                    />
                   </span>
 
                   <span className="nava-vessel-row-info">
@@ -514,20 +758,26 @@ export default function MaritimeMap() {
                     <small>{vessel.speed} knots</small>
                   </span>
 
-                  <ArrowUpRight size={15} className="nava-row-arrow" />
+                  <ArrowUpRight
+                    size={15}
+                    className="nava-row-arrow"
+                  />
                 </button>
               ))}
           </div>
 
           <div className="nava-directory-bottom">
             <span className="nava-status-dot" />
-            {loading ? "LOADING DATA" : `${vessels.length} POSITIONS SHOWN`}
+            {loading
+              ? "LOADING DATA"
+              : `${vessels.length} POSITIONS SHOWN`}
           </div>
 
           <div
             style={{
               padding: "14px 16px",
-              borderTop: "1px solid rgba(255,255,255,0.1)",
+              borderTop:
+                "1px solid rgba(255,255,255,0.1)",
             }}
           >
             <div
@@ -543,7 +793,10 @@ export default function MaritimeMap() {
                 Loading analysis...
               </p>
             ) : behaviorSummaryError ? (
-              <p className="nava-inspector-error" role="alert">
+              <p
+                className="nava-inspector-error"
+                role="alert"
+              >
                 {behaviorSummaryError}
               </p>
             ) : behaviorSummary ? (
@@ -551,7 +804,9 @@ export default function MaritimeMap() {
                 <div className="nava-data-row">
                   <span>Movement deviations</span>
                   <strong>
-                    {behaviorSummary.movement_deviation_events}
+                    {
+                      behaviorSummary.movement_deviation_events
+                    }
                   </strong>
                 </div>
 
@@ -564,10 +819,13 @@ export default function MaritimeMap() {
 
                 <p
                   className="nava-prediction-description"
-                  style={{ marginTop: 10, fontSize: 11 }}
+                  style={{
+                    marginTop: 10,
+                    fontSize: 11,
+                  }}
                 >
-                  Historical dataset totals. Deviations are
-                  relative to recent observed movement.
+                  Historical dataset totals. Deviations
+                  are relative to recent observed movement.
                 </p>
               </>
             ) : null}
@@ -575,99 +833,11 @@ export default function MaritimeMap() {
         </aside>
 
         <div className="nava-map-canvas">
-          <MapContainer
-            center={INITIAL_CENTER}
-            zoom={7}
-            zoomControl={false}
-            scrollWheelZoom={false}
+          <div
+            ref={containerRef}
             className="nava-leaflet-map"
-          >
-            <TileLayer
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-              attribution='Map tiles &copy; Esri, HERE, Garmin, FAO, NOAA, USGS, &copy; OpenStreetMap contributors'
-              maxZoom={16}
-              zIndex={1}
-            />
-
-            <TileLayer
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-              attribution='Place labels &copy; Esri and its data providers'
-              maxZoom={16}
-              zIndex={10}
-            />
-
-            <MapViewportFix />
-
-            <MapController
-              vessels={vessels}
-              selected={selectedVessel}
-              forecast={showForecast ? prediction : null}
-            />
-
-            {vessels.map((vessel) => (
-              <Marker
-                key={vessel.vessel_id}
-                position={[vessel.latitude, vessel.longitude]}
-                icon={makeVesselIcon(
-                  vessel.course,
-                  vessel.vessel_id === selectedId
-                )}
-                eventHandlers={{
-                  click: () => selectVessel(vessel.vessel_id),
-                }}
-              >
-                <Tooltip>
-                  Vessel {vessel.vessel_id} | {vessel.speed} knots
-                </Tooltip>
-              </Marker>
-            ))}
-
-            {historyCoordinates.length > 1 && (
-              <Polyline
-                positions={historyCoordinates}
-                pathOptions={{
-                  color: "#a6e5db",
-                  weight: 3,
-                  opacity: 0.95,
-                }}
-              />
-            )}
-
-            {forecastCoordinates.length > 1 && (
-              <Polyline
-                positions={forecastCoordinates}
-                pathOptions={{
-                  color: "#ffc078",
-                  weight: 3,
-                  opacity: 1,
-                  dashArray: "8 7",
-                }}
-              />
-            )}
-
-            {showForecast &&
-              prediction?.predictions
-                .filter((point) =>
-                  validPosition(point.latitude, point.longitude)
-                )
-                .map((point) => (
-                  <CircleMarker
-                    key={`${prediction.vessel_id}-${point.minutes_ahead}`}
-                    center={[point.latitude, point.longitude]}
-                    radius={6}
-                    pathOptions={{
-                      color: "#fff1da",
-                      fillColor: "#ffc078",
-                      fillOpacity: 1,
-                      weight: 2,
-                    }}
-                  >
-                    <Tooltip>
-                      Forecast +{point.minutes_ahead} min
-                    </Tooltip>
-                  </CircleMarker>
-                ))}
-          </MapContainer>
+            aria-label="Interactive historical AIS vessel map"
+          />
 
           <div className="nava-chart-label">
             <Crosshair size={14} />
@@ -683,6 +853,7 @@ export default function MaritimeMap() {
               <span className="nava-legend-solid" />
               Recorded route
             </div>
+
             <div>
               <span className="nava-legend-dashed" />
               Forecast route
@@ -711,8 +882,9 @@ export default function MaritimeMap() {
               <h3>Choose a vessel.</h3>
 
               <p>
-                Select a vessel from the directory or directly
-                on the map to inspect recorded movement and forecasts.
+                Select a vessel from the directory or
+                directly on the map to inspect recorded
+                movement and forecasts.
               </p>
             </div>
           ) : (
@@ -722,6 +894,7 @@ export default function MaritimeMap() {
                   <span className="nava-overline">
                     VESSEL INSPECTOR
                   </span>
+
                   <h3>{selectedVessel.vessel_id}</h3>
                 </div>
 
@@ -793,13 +966,18 @@ export default function MaritimeMap() {
                     Loading historical route...
                   </p>
                 ) : historyError ? (
-                  <p role="alert" className="nava-inspector-error">
+                  <p
+                    role="alert"
+                    className="nava-inspector-error"
+                  >
                     {historyError}
                   </p>
                 ) : trajectory ? (
                   <div className="nava-data-row">
                     <span>Recorded positions</span>
-                    <strong>{trajectory.total_positions}</strong>
+                    <strong>
+                      {trajectory.total_positions}
+                    </strong>
                   </div>
                 ) : null}
               </div>
@@ -815,7 +993,10 @@ export default function MaritimeMap() {
                     Checking historical behaviour...
                   </p>
                 ) : behaviorError ? (
-                  <p role="alert" className="nava-inspector-error">
+                  <p
+                    role="alert"
+                    className="nava-inspector-error"
+                  >
                     {behaviorError}
                   </p>
                 ) : vesselBehavior ? (
@@ -823,18 +1004,23 @@ export default function MaritimeMap() {
                     <div className="nava-data-row">
                       <span>Movement deviations</span>
                       <strong>
-                        {vesselBehavior.movement_deviation_events}
+                        {
+                          vesselBehavior.movement_deviation_events
+                        }
                       </strong>
                     </div>
 
                     <div className="nava-data-row">
                       <span>Qualifying stops</span>
                       <strong>
-                        {vesselBehavior.prolonged_stop_events}
+                        {
+                          vesselBehavior.prolonged_stop_events
+                        }
                       </strong>
                     </div>
 
-                    {vesselBehavior.deviation_events.length > 0 ? (
+                    {vesselBehavior.deviation_events.length >
+                    0 ? (
                       <div className="nava-forecast-list">
                         {vesselBehavior.deviation_events.map(
                           (event, index) => (
@@ -857,14 +1043,22 @@ export default function MaritimeMap() {
                               <div className="nava-data-row">
                                 <span>Bearing change</span>
                                 <strong>
-                                  {event.bearing_change_degrees.toFixed(2)}°
+                                  {event.bearing_change_degrees.toFixed(
+                                    2
+                                  )}
+                                  °
                                 </strong>
                               </div>
 
                               <div className="nava-data-row">
-                                <span>Cross-track distance</span>
+                                <span>
+                                  Cross-track distance
+                                </span>
                                 <strong>
-                                  {event.cross_track_distance_km.toFixed(3)} km
+                                  {event.cross_track_distance_km.toFixed(
+                                    3
+                                  )}{" "}
+                                  km
                                 </strong>
                               </div>
                             </div>
@@ -876,12 +1070,13 @@ export default function MaritimeMap() {
                         className="nava-prediction-description"
                         style={{ marginTop: 10 }}
                       >
-                        No qualifying movement deviation events
-                        detected for this vessel.
+                        No qualifying movement deviation
+                        events detected for this vessel.
                       </p>
                     )}
 
-                    {vesselBehavior.stop_events.length > 0 && (
+                    {vesselBehavior.stop_events.length >
+                      0 && (
                       <div className="nava-forecast-list">
                         {vesselBehavior.stop_events.map(
                           (event, index) => (
@@ -899,9 +1094,14 @@ export default function MaritimeMap() {
                               </div>
 
                               <div className="nava-data-row">
-                                <span>Observed low-speed duration</span>
+                                <span>
+                                  Observed low-speed duration
+                                </span>
                                 <strong>
-                                  {event.observed_duration_minutes.toFixed(1)} min
+                                  {event.observed_duration_minutes.toFixed(
+                                    1
+                                  )}{" "}
+                                  min
                                 </strong>
                               </div>
                             </div>
@@ -912,12 +1112,15 @@ export default function MaritimeMap() {
 
                     <p
                       className="nava-prediction-description"
-                      style={{ marginTop: 10, fontSize: 11 }}
+                      style={{
+                        marginTop: 10,
+                        fontSize: 11,
+                      }}
                     >
-                      Deviations are measured against recent
-                      observed movement, not a planned route.
-                      A zero stop count does not prove the
-                      vessel never stopped.
+                      Deviations are measured against
+                      recent observed movement, not a
+                      planned route. A zero stop count does
+                      not prove the vessel never stopped.
                     </p>
                   </>
                 ) : null}
@@ -933,7 +1136,9 @@ export default function MaritimeMap() {
                   <button
                     type="button"
                     onClick={() =>
-                      setShowForecast((value) => !value)
+                      setShowForecast(
+                        (value) => !value
+                      )
                     }
                     aria-pressed={showForecast}
                     className="nava-forecast-toggle"
@@ -952,33 +1157,38 @@ export default function MaritimeMap() {
                     Calculating prediction...
                   </p>
                 ) : forecastError ? (
-                  <p role="alert" className="nava-inspector-error">
+                  <p
+                    role="alert"
+                    className="nava-inspector-error"
+                  >
                     {forecastError}
                   </p>
                 ) : prediction ? (
                   <>
                     <p className="nava-prediction-description">
-                      Constant-velocity estimate based on the
-                      last recorded speed and course.
+                      Constant-velocity estimate based on
+                      the last recorded speed and course.
                     </p>
 
                     <div className="nava-forecast-list">
-                      {prediction.predictions.map((point) => (
-                        <div
-                          className="nava-forecast-row"
-                          key={point.minutes_ahead}
-                        >
-                          <div className="nava-forecast-time">
-                            <Clock3 size={13} />
-                            +{point.minutes_ahead} min
-                          </div>
+                      {prediction.predictions.map(
+                        (point) => (
+                          <div
+                            className="nava-forecast-row"
+                            key={point.minutes_ahead}
+                          >
+                            <div className="nava-forecast-time">
+                              <Clock3 size={13} />+
+                              {point.minutes_ahead} min
+                            </div>
 
-                          <span>
-                            {point.latitude.toFixed(4)},{" "}
-                            {point.longitude.toFixed(4)}
-                          </span>
-                        </div>
-                      ))}
+                            <span>
+                              {point.latitude.toFixed(4)},{" "}
+                              {point.longitude.toFixed(4)}
+                            </span>
+                          </div>
+                        )
+                      )}
                     </div>
                   </>
                 ) : null}
@@ -997,10 +1207,10 @@ export default function MaritimeMap() {
 
       <div className="container">
         <p className="nava-map-disclaimer">
-          Recorded routes are based on historical AIS observations.
-          Forecast routes are model estimates, not actual vessel
-          positions or live navigation guidance. Basemap imagery
-          requires internet access.
+          Recorded routes are based on historical AIS
+          observations. Forecast routes are model estimates,
+          not actual vessel positions or live navigation
+          guidance. Basemap imagery requires internet access.
         </p>
       </div>
     </section>
