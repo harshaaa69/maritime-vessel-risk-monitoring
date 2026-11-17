@@ -257,6 +257,8 @@ export function WorkspaceDatasetProvider({
 }
 
 export function WorkspaceDatasetNavigation() {
+  const pathname = usePathname();
+
   const {
     selectedDatasetId,
     setSelectedDatasetId,
@@ -287,6 +289,14 @@ export function WorkspaceDatasetNavigation() {
       label: "Collisions",
       href: "/workspace/collisions",
     },
+    {
+      label: "Risk Map",
+      href: "/workspace/risk-map",
+    },
+    {
+      label: "Alerts",
+      href: "/workspace/alerts",
+    },
   ];
 
   const routeWithDataset = (href: string) => {
@@ -305,24 +315,42 @@ export function WorkspaceDatasetNavigation() {
       aria-label="NAVA workspace navigation"
       className="sticky top-0 z-[1000] border-b border-[#a6e5db]/20 bg-[#071015] px-5 py-4 text-[#d6e6e3] sm:px-10"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-5">
-        <Link
-          href="/workspace/modules"
-          className="shrink-0 text-sm font-semibold tracking-[0.14em] text-[#a6e5db]"
-        >
-          NAVA / WORKSPACE
-        </Link>
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link
+            href="/workspace/modules"
+            className="shrink-0 text-sm font-semibold tracking-[0.14em] text-[#a6e5db]"
+          >
+            NAVA / WORKSPACE
+          </Link>
+
+          <Link
+            href="/"
+            className="text-xs text-[#91aab0] transition-colors hover:text-[#a6e5db]"
+          >
+            Platform Home
+          </Link>
+        </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {routes.map((route) => (
-            <Link
-              key={route.href}
-              href={routeWithDataset(route.href)}
-              className="text-xs text-[#b4c8c8] transition-colors hover:text-[#a6e5db]"
-            >
-              {route.label}
-            </Link>
-          ))}
+          {routes.map((route) => {
+            const isActive = pathname === route.href;
+
+            return (
+              <Link
+                key={route.href}
+                href={routeWithDataset(route.href)}
+                aria-current={isActive ? "page" : undefined}
+                className={`border-b pb-1 text-xs transition-colors ${
+                  isActive
+                    ? "border-[#a6e5db] font-medium text-[#a6e5db]"
+                    : "border-transparent text-[#b4c8c8] hover:border-[#a6e5db]/40 hover:text-[#a6e5db]"
+                }`}
+              >
+                {route.label}
+              </Link>
+            );
+          })}
         </div>
 
         <div className="flex min-w-[220px] flex-col gap-1">
@@ -330,7 +358,7 @@ export function WorkspaceDatasetNavigation() {
             htmlFor="nava-shared-dataset"
             className="text-[10px] uppercase tracking-[0.12em] text-[#87a4a9]"
           >
-            Active AIS dataset
+            Active AIS Dataset
           </label>
 
           <div className="flex items-center gap-2">
@@ -365,7 +393,7 @@ export function WorkspaceDatasetNavigation() {
               disabled={loading}
               title="Refresh datasets"
               aria-label="Refresh datasets"
-              className="border border-[#57757a]/60 px-3 py-2 text-xs text-[#a6e5db] hover:border-[#a6e5db] disabled:opacity-50"
+              className="border border-[#57757a]/60 px-3 py-2 text-xs text-[#a6e5db] transition-colors hover:border-[#a6e5db] disabled:opacity-50"
             >
               Refresh
             </button>
