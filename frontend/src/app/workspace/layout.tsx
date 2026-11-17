@@ -4,7 +4,6 @@ import {
   WorkspaceDatasetNavigation,
   WorkspaceDatasetProvider,
 } from "@/components/workspace/WorkspaceDatasetProvider";
-import "./workspace-responsive.css";
 
 export default function WorkspaceLayout({
   children,

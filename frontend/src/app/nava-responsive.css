@@ -1,0 +1,420 @@
+
+:root {
+  --nava-page-gutter: clamp(16px, 3vw, 64px);
+  --nava-content-width: 1440px;
+  --nava-wide-width: 1920px;
+}
+
+html {
+  width: 100%;
+  min-width: 320px;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  margin: 0;
+}
+
+body,
+main,
+section,
+header,
+footer,
+nav,
+aside {
+  box-sizing: border-box;
+}
+
+main {
+  width: 100%;
+  min-width: 0;
+}
+
+main :where(.grid, .flex) > * {
+  min-width: 0;
+}
+
+main img,
+main video,
+main canvas,
+main svg {
+  max-width: 100%;
+}
+
+main img,
+main video {
+  height: auto;
+}
+
+main :where(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+main :where(h1, h2, h3, p) {
+  text-wrap: pretty;
+}
+
+main :where(pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main :where(table) {
+  border-collapse: collapse;
+}
+
+main :where(.overflow-x-auto) {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+main :where(.leaflet-container) {
+  width: 100%;
+  max-width: 100%;
+}
+
+main :where(.leaflet-container img) {
+  max-width: none;
+}
+
+main :where(.leaflet-tile) {
+  max-width: none;
+}
+
+main :where(.leaflet-marker-icon) {
+  max-width: none;
+}
+
+main :where(.leaflet-marker-shadow) {
+  max-width: none;
+}
+
+main :where(.leaflet-control-container) {
+  font-size: 12px;
+}
+
+main :where(.container) {
+  max-width: var(--nava-content-width);
+  margin-inline: auto;
+}
+
+main > :where(div, section)[class*="max-w-"] {
+  max-width: var(--nava-content-width);
+}
+
+main > :where(div, section)[class*="mx-auto"] {
+  min-width: 0;
+}
+
+.nava-workspace {
+  width: 100%;
+  min-width: 0;
+}
+
+.nava-map-canvas {
+  min-width: 0;
+  isolation: isolate;
+}
+
+.nava-map-canvas .leaflet-container {
+  width: 100%;
+  height: 100%;
+}
+
+.nava-directory,
+.nava-inspector {
+  min-width: 0;
+}
+
+.nava-search input {
+  min-width: 0;
+}
+
+.nava-data-row {
+  min-width: 0;
+}
+
+.nava-data-row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 639px) {
+  :root {
+    --nava-page-gutter: 16px;
+  }
+
+  main > :where(div, section)[class*="px-"] {
+    padding-inline: 16px;
+  }
+
+  main :where(.container) {
+    width: calc(100% - 32px);
+    max-width: none;
+  }
+
+  main :where(.section-heading) {
+    font-size: clamp(32px, 9vw, 48px);
+    line-height: 1.08;
+    letter-spacing: -0.055em;
+  }
+
+  main :where(.section-label) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  main :where(.body-copy) {
+    max-width: 100%;
+  }
+
+  main :where(h1, h2, h3) {
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  main :where(.grid) {
+    max-width: 100%;
+  }
+
+  main :where(button, a) {
+    max-width: 100%;
+  }
+
+  .nava-map-section {
+    padding-top: 64px;
+    padding-bottom: 48px;
+  }
+
+  .nava-map-title {
+    font-size: clamp(36px, 10vw, 54px);
+    line-height: 1.08;
+  }
+
+  .nava-map-description {
+    max-width: 100%;
+  }
+
+  .nava-workspace {
+    width: 100%;
+  }
+
+  .nava-map-canvas {
+    min-height: 440px;
+  }
+
+  .nava-chart-label {
+    max-width: calc(100% - 24px);
+  }
+
+  .nava-map-legend {
+    max-width: calc(100% - 24px);
+  }
+
+  .nava-map-selected {
+    max-width: calc(100% - 24px);
+    font-size: 9px;
+  }
+
+  .nava-inspector {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media screen and (min-width: 640px) and (max-width: 1023px) {
+  :root {
+    --nava-content-width: 100%;
+    --nava-page-gutter: 24px;
+  }
+
+  .nava-map-section {
+    padding-top: 80px;
+    padding-bottom: 60px;
+  }
+
+  .nava-workspace {
+    max-width: calc(100% - 32px);
+  }
+
+  .nava-map-canvas {
+    min-width: 0;
+  }
+
+  .nava-inspector {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media screen and (min-width: 1024px) and (max-width: 1599px) {
+  :root {
+    --nava-content-width: 1440px;
+  }
+
+  main :where(.container) {
+    max-width: min(1440px, calc(100% - 64px));
+  }
+
+  .nava-workspace {
+    max-width: min(1600px, calc(100% - 32px));
+  }
+}
+
+@media screen and (min-width: 1600px) {
+  :root {
+    --nava-content-width: 1600px;
+    --nava-page-gutter: 48px;
+  }
+
+  main :where(.container) {
+    width: calc(100% - 96px);
+    max-width: var(--nava-content-width);
+  }
+
+  main > :where(div, section)[class*="max-w-"] {
+    width: calc(100% - 96px);
+    max-width: var(--nava-content-width);
+  }
+
+  main :where(.section-heading) {
+    font-size: clamp(54px, 4.8vw, 86px);
+  }
+
+  .nava-workspace {
+    width: calc(100% - 64px);
+    max-width: 1720px;
+    grid-template-columns: 248px minmax(0, 1fr) 300px;
+    height: clamp(690px, 72vh, 850px);
+  }
+
+  .nava-directory-top {
+    padding: 24px 18px 20px;
+  }
+
+  .nava-vessel-row {
+    padding: 16px 18px;
+  }
+
+  .nava-inspector {
+    padding: 28px 24px;
+  }
+}
+
+@media screen and (min-width: 1920px) {
+  :root {
+    --nava-content-width: 1800px;
+    --nava-page-gutter: 56px;
+  }
+
+  main :where(.container) {
+    width: calc(100% - 112px);
+    max-width: 1800px;
+  }
+
+  main > :where(div, section)[class*="max-w-"] {
+    width: calc(100% - 112px);
+    max-width: 1800px;
+  }
+
+  .nava-workspace {
+    width: calc(100% - 96px);
+    max-width: 1800px;
+    grid-template-columns: 270px minmax(0, 1fr) 320px;
+    height: clamp(720px, 74vh, 900px);
+  }
+
+  .nava-map-title {
+    font-size: clamp(70px, 4.5vw, 90px);
+  }
+
+  .nava-map-description {
+    font-size: 15px;
+  }
+
+  .nava-chart-label {
+    top: 24px;
+    left: 24px;
+  }
+
+  .nava-map-legend {
+    left: 24px;
+  }
+}
+
+@media screen and (min-width: 2560px) {
+  :root {
+    --nava-content-width: 1920px;
+    --nava-page-gutter: 64px;
+  }
+
+  main :where(.container) {
+    width: calc(100% - 128px);
+    max-width: 1920px;
+  }
+
+  main > :where(div, section)[class*="max-w-"] {
+    width: calc(100% - 128px);
+    max-width: 1920px;
+  }
+
+  .nava-workspace {
+    width: calc(100% - 128px);
+    max-width: 1920px;
+    grid-template-columns: 290px minmax(0, 1fr) 340px;
+    height: clamp(780px, 75vh, 980px);
+  }
+
+  .nava-map-intro {
+    margin-bottom: 50px;
+  }
+
+  .nava-map-description {
+    max-width: 760px;
+    font-size: 16px;
+  }
+
+  .nava-directory-top {
+    padding: 26px 22px 22px;
+  }
+
+  .nava-vessel-row {
+    padding: 18px 22px;
+  }
+
+  .nava-inspector {
+    padding: 32px 28px;
+  }
+}
+
+@media screen and (min-width: 3840px) {
+  :root {
+    --nava-content-width: 2080px;
+  }
+
+  main :where(.container) {
+    max-width: 2080px;
+  }
+
+  main > :where(div, section)[class*="max-w-"] {
+    max-width: 2080px;
+  }
+
+  .nava-workspace {
+    max-width: 2080px;
+    grid-template-columns: 320px minmax(0, 1fr) 370px;
+    height: min(80vh, 1100px);
+  }
+}
+
+@media print {
+  .nava-map-section {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

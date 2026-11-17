@@ -2,6 +2,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
 import "./globals.css";
+import "./nava-responsive.css";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
