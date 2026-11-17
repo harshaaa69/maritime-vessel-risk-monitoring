@@ -1,0 +1,79 @@
+
+@media screen {
+  main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  main > * {
+    min-width: 0;
+  }
+
+  main .grid > * {
+    min-width: 0;
+  }
+
+  main img,
+  main video {
+    max-width: 100%;
+  }
+
+  main input,
+  main select,
+  main textarea {
+    max-width: 100%;
+  }
+
+  main .leaflet-container {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media screen and (max-width: 639px) {
+  main[class*="px-"] {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  main h1 {
+    overflow-wrap: break-word;
+  }
+
+  main pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  main .grid {
+    max-width: 100%;
+  }
+}
+
+@media screen and (min-width: 1600px) {
+  main > [class*="max-w-"] {
+    width: 100%;
+    max-width: 1600px !important;
+  }
+}
+
+@media screen and (min-width: 1920px) {
+  main > [class*="max-w-"] {
+    width: 100%;
+    max-width: 1800px !important;
+  }
+}
+
+@media screen and (min-width: 2400px) {
+  main > [class*="max-w-"] {
+    width: 100%;
+    max-width: 1920px !important;
+  }
+}
+
+@media screen and (min-width: 3200px) {
+  main > [class*="max-w-"] {
+    width: 100%;
+    max-width: 2080px !important;
+  }
+}

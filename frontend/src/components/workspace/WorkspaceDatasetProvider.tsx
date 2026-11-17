@@ -315,51 +315,53 @@ export function WorkspaceDatasetNavigation() {
   };
 
   return (
-    <nav
-      aria-label="NAVA workspace navigation"
-      className="sticky top-0 z-[1000] border-b border-[#a6e5db]/20 bg-[#071015] px-5 py-4 text-[#d6e6e3] sm:px-10"
-    >
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+    <header className="sticky top-0 z-[1000] w-full border-b border-[#a6e5db]/20 bg-[#071015]/95 text-[#d6e6e3] backdrop-blur-md">
+      <div className="mx-auto grid w-full max-w-[1920px] gap-x-7 gap-y-4 px-4 py-4 sm:px-6 lg:px-8 2xl:grid-cols-[auto_minmax(0,1fr)_minmax(230px,290px)] 2xl:items-center 2xl:gap-x-10 2xl:px-12">
+        <div className="flex min-w-0 items-center justify-between gap-5">
           <Link
-            href="/workspace/modules"
-            className="shrink-0 text-sm font-semibold tracking-[0.14em] text-[#a6e5db]"
+            href={routeWithDataset("/workspace/modules")}
+            className="shrink-0 text-sm font-semibold tracking-[0.14em] text-[#a6e5db] transition-colors hover:text-white"
           >
             NAVA / WORKSPACE
           </Link>
 
           <Link
             href="/"
-            className="text-xs text-[#91aab0] transition-colors hover:text-[#a6e5db]"
+            className="shrink-0 text-xs text-[#91aab0] transition-colors hover:text-[#a6e5db] 2xl:hidden"
           >
             Platform Home
           </Link>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {WORKSPACE_ROUTES.map((route) => {
-            const isActive = pathname === route.href;
+        <nav
+          aria-label="NAVA workspace navigation"
+          className="min-w-0 overflow-x-auto overscroll-x-contain border-y border-white/5 py-3 2xl:border-0 2xl:py-0"
+        >
+          <div className="flex w-max min-w-full items-center gap-x-5 whitespace-nowrap pr-4 sm:gap-x-7 2xl:justify-center 2xl:gap-x-6 2xl:pr-0">
+            {WORKSPACE_ROUTES.map((route) => {
+              const isActive = pathname === route.href;
 
-            return (
-              <Link
-                key={route.href}
-                href={routeWithDataset(route.href)}
-                aria-current={
-                  isActive ? "page" : undefined
-                }
-                className={`border-b pb-1 text-xs transition-colors ${
-                  isActive
-                    ? "border-[#a6e5db] font-medium text-[#a6e5db]"
-                    : "border-transparent text-[#b4c8c8] hover:border-[#a6e5db]/40 hover:text-[#a6e5db]"
-                }`}
-              >
-                {route.label}
-              </Link>
-            );
-          })}
-        </div>
+              return (
+                <Link
+                  key={route.href}
+                  href={routeWithDataset(route.href)}
+                  aria-current={
+                    isActive ? "page" : undefined
+                  }
+                  className={`shrink-0 border-b-2 pb-2 text-xs font-medium transition-colors ${
+                    isActive
+                      ? "border-[#a6e5db] text-[#a6e5db]"
+                      : "border-transparent text-[#b4c8c8] hover:border-[#a6e5db]/40 hover:text-[#a6e5db]"
+                  }`}
+                >
+                  {route.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
 
-        <div className="flex min-w-[220px] flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1.5 2xl:w-full">
           <label
             htmlFor="nava-shared-dataset"
             className="text-[10px] uppercase tracking-[0.12em] text-[#87a4a9]"
@@ -367,7 +369,7 @@ export function WorkspaceDatasetNavigation() {
             Active AIS Dataset
           </label>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <select
               id="nava-shared-dataset"
               value={selectedDatasetId}
@@ -375,7 +377,7 @@ export function WorkspaceDatasetNavigation() {
                 setSelectedDatasetId(event.target.value)
               }
               disabled={loading}
-              className="w-full max-w-[290px] border border-[#57757a]/60 bg-[#0c1b22] px-3 py-2 text-xs text-[#e9f2f0] outline-none focus:border-[#a6e5db] disabled:opacity-50"
+              className="min-w-0 w-full flex-1 border border-[#57757a]/60 bg-[#0c1b22] px-3 py-2.5 text-xs text-[#e9f2f0] outline-none transition-colors focus:border-[#a6e5db] disabled:opacity-50"
             >
               <option value="">
                 {loading
@@ -399,7 +401,7 @@ export function WorkspaceDatasetNavigation() {
               disabled={loading}
               title="Refresh datasets"
               aria-label="Refresh datasets"
-              className="border border-[#57757a]/60 px-3 py-2 text-xs text-[#a6e5db] transition-colors hover:border-[#a6e5db] disabled:opacity-50"
+              className="shrink-0 border border-[#57757a]/60 px-3 py-2.5 text-xs text-[#a6e5db] transition-colors hover:border-[#a6e5db] disabled:opacity-50"
             >
               Refresh
             </button>
@@ -408,13 +410,13 @@ export function WorkspaceDatasetNavigation() {
           {error && (
             <span
               role="alert"
-              className="max-w-[290px] text-[11px] text-[#e5a59c]"
+              className="text-[11px] leading-5 text-[#e5a59c]"
             >
               {error}
             </span>
           )}
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
