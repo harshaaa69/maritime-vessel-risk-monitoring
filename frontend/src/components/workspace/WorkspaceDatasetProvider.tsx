@@ -44,6 +44,41 @@ const API_BASE = (
 const WorkspaceDatasetContext =
   createContext<WorkspaceDatasetContextValue | null>(null);
 
+const WORKSPACE_ROUTES = [
+  {
+    label: "Overview",
+    href: "/workspace/modules",
+  },
+  {
+    label: "Behaviour",
+    href: "/workspace",
+  },
+  {
+    label: "Trajectory",
+    href: "/workspace/trajectory",
+  },
+  {
+    label: "Anomalies",
+    href: "/workspace/anomalies",
+  },
+  {
+    label: "Collisions",
+    href: "/workspace/collisions",
+  },
+  {
+    label: "Risk Map",
+    href: "/workspace/risk-map",
+  },
+  {
+    label: "Alerts",
+    href: "/workspace/alerts",
+  },
+  {
+    label: "Reports",
+    href: "/workspace/reports",
+  },
+];
+
 async function getWorkspaceDatasets(
   signal?: AbortSignal
 ): Promise<Dataset[]> {
@@ -105,7 +140,9 @@ export function WorkspaceDatasetProvider({
   const router = useRouter();
   const pathname = usePathname();
 
-  const [selectedDatasetId, setSelectedId] = useState("");
+  const [selectedDatasetId, setSelectedId] =
+    useState("");
+
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -229,9 +266,7 @@ export function WorkspaceDatasetProvider({
       const query = params.toString();
 
       router.replace(
-        query
-          ? `${pathname}?${query}`
-          : pathname,
+        query ? `${pathname}?${query}` : pathname,
         {
           scroll: false,
         }
@@ -268,37 +303,6 @@ export function WorkspaceDatasetNavigation() {
     refreshDatasets,
   } = useWorkspaceDataset();
 
-  const routes = [
-    {
-      label: "Overview",
-      href: "/workspace/modules",
-    },
-    {
-      label: "Behaviour",
-      href: "/workspace",
-    },
-    {
-      label: "Trajectory",
-      href: "/workspace/trajectory",
-    },
-    {
-      label: "Anomalies",
-      href: "/workspace/anomalies",
-    },
-    {
-      label: "Collisions",
-      href: "/workspace/collisions",
-    },
-    {
-      label: "Risk Map",
-      href: "/workspace/risk-map",
-    },
-    {
-      label: "Alerts",
-      href: "/workspace/alerts",
-    },
-  ];
-
   const routeWithDataset = (href: string) => {
     if (!selectedDatasetId) {
       return href;
@@ -333,14 +337,16 @@ export function WorkspaceDatasetNavigation() {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {routes.map((route) => {
+          {WORKSPACE_ROUTES.map((route) => {
             const isActive = pathname === route.href;
 
             return (
               <Link
                 key={route.href}
                 href={routeWithDataset(route.href)}
-                aria-current={isActive ? "page" : undefined}
+                aria-current={
+                  isActive ? "page" : undefined
+                }
                 className={`border-b pb-1 text-xs transition-colors ${
                   isActive
                     ? "border-[#a6e5db] font-medium text-[#a6e5db]"
