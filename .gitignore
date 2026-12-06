@@ -59,13 +59,6 @@ yarn-error.log*
 *.db-journal
 *.sqlite3-journal
 
-# Generated ML models
-models/*.pkl
-models/*.joblib
-models/*.pt
-models/*.pth
-models/*.onnx
-
 # Workspace-generated data
 data/workspaces/
 
